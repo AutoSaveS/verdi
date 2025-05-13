@@ -1,4 +1,4 @@
-"""Parameters of the VERDI workflow.
+"""Parameters of the VERDI workflow, and validation of the values they hold.
 
 Values follow Section 2 and Supplementary Sections S1, S4, S8 and S9 of the
 accompanying paper. Parameters that have no fixed value in the paper are
