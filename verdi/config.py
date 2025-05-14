@@ -3,6 +3,13 @@
 Values follow Section 2 and Supplementary Sections S1, S4, S8 and S9 of the
 accompanying paper. Parameters that have no fixed value in the paper are
 exposed here with a default so that each run can record the setting it used.
+
+The module-level constants are the paper defaults. :class:`Config` bundles the
+settings of one run into an immutable, typed object; every field is checked
+when the object is built, so a malformed setting fails here with a message
+naming the field, the value and the acceptable range, rather than surfacing
+later in the data or model code. Rejected values raise
+:class:`verdi.errors.ConfigError`.
 """
 
 from __future__ import annotations
