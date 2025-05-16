@@ -21,7 +21,9 @@ import os
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Dict, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+from .errors import ConfigError
 
 # --------------------------------------------------------------------------
 # Proxy labels (Section 2.3; Supplementary Section S4.3)
