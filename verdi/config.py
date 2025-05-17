@@ -81,6 +81,9 @@ STUDY_AREAS: Dict[str, Dict[str, object]] = {
                   "area_km2": 2666, "crs": "EPSG:32755", "summer": "Dec-Feb"},
 }
 
+#: Study cities, in the order they appear in Table 3.
+CITIES: Tuple[str, ...] = tuple(STUDY_AREAS)
+
 #: Cell exclusion rules (Supplementary Section S4.5).
 EXCLUDE_WATER_FRACTION = 0.80          # water-body fraction > 80 %
 EXCLUDE_NDVI_IF_NO_TREES = 0.15        # n_trees = 0 and NDVI < 0.15
