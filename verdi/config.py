@@ -537,6 +537,9 @@ class Stage3Config:
     lora_dropout: float = 0.05
     quantization: str = "4-bit GPTQ (~6 GB VRAM)"
 
+    def __post_init__(self) -> None:
+        _apply_checks(self, _STAGE3_CHECKS, header="Stage3Config")
+
 
 @dataclass(frozen=True)
 class TrainingConfig:
