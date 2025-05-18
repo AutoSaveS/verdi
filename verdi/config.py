@@ -517,6 +517,9 @@ class Stage2Config:
     #: the reconstructed state, V_i ~ N(mu_V, sigma_V).
     use_gaussian_nll: bool = True
 
+    def __post_init__(self) -> None:
+        _apply_checks(self, _STAGE2_CHECKS, header="Stage2Config")
+
 
 @dataclass(frozen=True)
 class Stage3Config:
