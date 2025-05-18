@@ -478,6 +478,7 @@ def _validate_section(value: object, klass: type, *, name: str) -> object:
 # Model (Section 2.4; Supplementary Section S8, Table S23)
 # --------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class Stage1Config:
     """Stage 1, Spatial World Model (Section 2.4.1; Supplementary Table S23)."""
