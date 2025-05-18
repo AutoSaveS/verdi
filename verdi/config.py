@@ -496,9 +496,8 @@ class Stage1Config:
     #: Weight of the resilience-prediction term of L_S1.
     lambda_resilience: float = 1.0
 
-
-#: Names of the K = 6 latent factors.
-LATENT_FACTORS = ("thermal", "water", "wind", "soil", "competition", "residual")
+    def __post_init__(self) -> None:
+        _apply_checks(self, _STAGE1_CHECKS, header="Stage1Config")
 
 
 @dataclass(frozen=True)
