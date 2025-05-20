@@ -560,6 +560,9 @@ class TrainingConfig:
     lambda_latent: float = 1.0
     device: str = "cpu"
 
+    def __post_init__(self) -> None:
+        _apply_checks(self, _TRAINING_CHECKS, header="TrainingConfig")
+
 
 @dataclass(frozen=True)
 class MetricsConfig:
