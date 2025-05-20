@@ -814,7 +814,6 @@ _METRICS_CHECKS: Dict[str, Callable[[MetricsConfig], Any]] = {
 # --------------------------------------------------------------------------
 
 
-#: Convenience bundle, so a script can pass one object around.
 @dataclass(frozen=True)
 class Config:
     stage1: Stage1Config = field(default_factory=Stage1Config)
