@@ -576,6 +576,243 @@ class MetricsConfig:
     c3_gap_threshold: float = 0.05           # Delta R^2 < 5 %
     deepeval_bertscore_model: str = "deberta-xlarge-mnli"
 
+    def __post_init__(self) -> None:
+        _apply_checks(self, _METRICS_CHECKS, header="MetricsConfig")
+
+
+# --------------------------------------------------------------------------
+# Field checks for the sections above
+# --------------------------------------------------------------------------
+
+
+def _validate_latent_dim(value: object) -> int:
+    dim = validate_int(value, name="stage1.latent_dim", minimum=1)
+    expected = len(LATENT_FACTORS)
+    if dim != expected:
+        raise ConfigError(
+            f"stage1.latent_dim must equal the number of named latent factors "
+            f"({expected}: {', '.join(LATENT_FACTORS)}), got {dim}",
+            field="stage1.latent_dim",
+            value=value,
+        )
+    return dim
+
+
+def _validate_beta_order(start: object, end: object) -> float:
+    value = validate_real(end, name="stage1.beta_end", minimum=0.0)
+    try:
+        start_value = validate_real(start, name="stage1.beta_start", minimum=0.0)
+    except ConfigError:
+        return value  # the beta_start check reports its own problem
+    if value < start_value:
+        raise ConfigError(
+            f"stage1.beta_end must be >= stage1.beta_start, got beta_end="
+            f"{value:g} < beta_start={start_value:g}",
+            field="stage1.beta_end",
+            value=end,
+        )
+    return value
+
+
+def _validate_tau_order(baseline: object, vuln: object) -> float:
+    value = validate_fraction(vuln, name="stage3.tau_vuln")
+    try:
+        baseline_value = validate_fraction(baseline, name="stage3.tau_baseline")
+    except ConfigError:
+        return value
+    if value > baseline_value:
+        raise ConfigError(
+            f"stage3.tau_vuln must be <= stage3.tau_baseline, got tau_vuln="
+            f"{value:g} > tau_baseline={baseline_value:g}",
+            field="stage3.tau_vuln",
+            value=vuln,
+        )
+    return value
+
+
+def _validate_anneal_epochs(anneal: object, total: object) -> int:
+    value = validate_int(anneal, name="training.stage1_beta_anneal_epochs", minimum=1)
+    try:
+        total_value = validate_int(total, name="training.stage1_epochs", minimum=1)
+    except ConfigError:
+        return value
+    if value > total_value:
+        raise ConfigError(
+            f"training.stage1_beta_anneal_epochs ({value}) must not exceed "
+            f"training.stage1_epochs ({total_value})",
+            field="training.stage1_beta_anneal_epochs",
+            value=anneal,
+        )
+    return value
+
+
+def _validate_loss_weights(value: object) -> Tuple[float, ...]:
+    weights = validate_real_tuple(value, name="training.loss_weights", length=3)
+    if any(weight < 0.0 for weight in weights):
+        raise ConfigError(
+            f"training.loss_weights entries must be non-negative, got {weights!r}",
+            field="training.loss_weights",
+            value=value,
+        )
+    if math.fsum(weights) <= 0.0:
+        raise ConfigError(
+            f"training.loss_weights must sum to a positive total, got {weights!r}",
+            field="training.loss_weights",
+            value=value,
+        )
+    return weights
+
+
+_STAGE1_CHECKS: Dict[str, Callable[[Stage1Config], Any]] = {
+    "hidden": lambda c: validate_int_tuple(
+        c.hidden, name="stage1.hidden", length=2, minimum=1
+    ),
+    "attn_layers": lambda c: validate_int(
+        c.attn_layers, name="stage1.attn_layers", minimum=1
+    ),
+    "attn_heads": lambda c: validate_int(
+        c.attn_heads, name="stage1.attn_heads", minimum=1
+    ),
+    "attn_dim": lambda c: _validate_head_divisibility(
+        c.attn_dim, c.attn_heads, dim_name="stage1.attn_dim", head_name="stage1.attn_heads"
+    ),
+    "latent_dim": lambda c: _validate_latent_dim(c.latent_dim),
+    "decoder_hidden": lambda c: validate_int_tuple(
+        c.decoder_hidden, name="stage1.decoder_hidden", length=2, minimum=1
+    ),
+    "head_hidden": lambda c: validate_int_tuple(
+        c.head_hidden, name="stage1.head_hidden", length=2, minimum=1
+    ),
+    "beta_start": lambda c: validate_real(
+        c.beta_start, name="stage1.beta_start", minimum=0.0
+    ),
+    "beta_end": lambda c: _validate_beta_order(c.beta_start, c.beta_end),
+    "lambda_tc": lambda c: validate_real(
+        c.lambda_tc, name="stage1.lambda_tc", minimum=0.0
+    ),
+    "lambda_align": lambda c: validate_real(
+        c.lambda_align, name="stage1.lambda_align", minimum=0.0
+    ),
+    "lambda_resilience": lambda c: validate_real(
+        c.lambda_resilience, name="stage1.lambda_resilience", minimum=0.0
+    ),
+}
+
+_STAGE2_CHECKS: Dict[str, Callable[[Stage2Config], Any]] = {
+    "d_model": lambda c: _validate_head_divisibility(
+        c.d_model, c.heads, dim_name="stage2.d_model", head_name="stage2.heads"
+    ),
+    "layers": lambda c: validate_int(c.layers, name="stage2.layers", minimum=1),
+    "heads": lambda c: validate_int(c.heads, name="stage2.heads", minimum=1),
+    "ffn_dim": lambda c: validate_int(c.ffn_dim, name="stage2.ffn_dim", minimum=1),
+    "dropout": lambda c: validate_fraction(
+        c.dropout, name="stage2.dropout", lower=0.0, lower_inclusive=True
+    ),
+    "mask_ratio": lambda c: validate_fraction(c.mask_ratio, name="stage2.mask_ratio"),
+    "query_tokens": lambda c: validate_int(
+        c.query_tokens, name="stage2.query_tokens", minimum=1
+    ),
+    "fourier_bands": lambda c: validate_int(
+        c.fourier_bands, name="stage2.fourier_bands", minimum=1
+    ),
+    "staleness_half_life_days": lambda c: validate_real(
+        c.staleness_half_life_days,
+        name="stage2.staleness_half_life_days",
+        minimum=0.0,
+        min_inclusive=False,
+    ),
+    "use_gaussian_nll": lambda c: validate_bool(
+        c.use_gaussian_nll, name="stage2.use_gaussian_nll"
+    ),
+}
+
+_STAGE3_CHECKS: Dict[str, Callable[[Stage3Config], Any]] = {
+    "n_clusters": lambda c: validate_int(c.n_clusters, name="stage3.n_clusters", minimum=0),
+    "covariance_type": lambda c: validate_choice(
+        c.covariance_type, name="stage3.covariance_type", choices=COVARIANCE_TYPES
+    ),
+    "tau_baseline": lambda c: validate_fraction(c.tau_baseline, name="stage3.tau_baseline"),
+    "tau_vuln": lambda c: _validate_tau_order(c.tau_baseline, c.tau_vuln),
+    "reasoning_levels": lambda c: validate_int(
+        c.reasoning_levels, name="stage3.reasoning_levels", minimum=1
+    ),
+    "base_model": lambda c: validate_nonempty_str(c.base_model, name="stage3.base_model"),
+    "lora_rank": lambda c: validate_int(c.lora_rank, name="stage3.lora_rank", minimum=1),
+    "lora_alpha": lambda c: validate_int(c.lora_alpha, name="stage3.lora_alpha", minimum=1),
+    "lora_dropout": lambda c: validate_fraction(
+        c.lora_dropout, name="stage3.lora_dropout", lower=0.0, lower_inclusive=True
+    ),
+    "quantization": lambda c: validate_nonempty_str(
+        c.quantization, name="stage3.quantization"
+    ),
+}
+
+_TRAINING_CHECKS: Dict[str, Callable[[TrainingConfig], Any]] = {
+    "stage1_epochs": lambda c: validate_int(
+        c.stage1_epochs, name="training.stage1_epochs", minimum=1
+    ),
+    "stage1_beta_anneal_epochs": lambda c: _validate_anneal_epochs(
+        c.stage1_beta_anneal_epochs, c.stage1_epochs
+    ),
+    "stage2_pretrain_epochs": lambda c: validate_int(
+        c.stage2_pretrain_epochs, name="training.stage2_pretrain_epochs", minimum=1
+    ),
+    "stage2_finetune_epochs": lambda c: validate_int(
+        c.stage2_finetune_epochs, name="training.stage2_finetune_epochs", minimum=1
+    ),
+    "stage3_epochs": lambda c: validate_int(
+        c.stage3_epochs, name="training.stage3_epochs", minimum=1
+    ),
+    "batch_size": lambda c: validate_int(c.batch_size, name="training.batch_size", minimum=1),
+    "lr": lambda c: validate_fraction(c.lr, name="training.lr"),
+    "weight_decay": lambda c: validate_real(
+        c.weight_decay, name="training.weight_decay", minimum=0.0
+    ),
+    "early_stop_patience": lambda c: validate_int(
+        c.early_stop_patience, name="training.early_stop_patience", minimum=0
+    ),
+    "seeds": lambda c: validate_int(c.seeds, name="training.seeds", minimum=1),
+    "loss_weights": lambda c: _validate_loss_weights(c.loss_weights),
+    "lambda_consistency": lambda c: validate_real(
+        c.lambda_consistency, name="training.lambda_consistency", minimum=0.0
+    ),
+    "lambda_latent": lambda c: validate_real(
+        c.lambda_latent, name="training.lambda_latent", minimum=0.0
+    ),
+    "device": lambda c: validate_device(c.device, name="training.device"),
+}
+
+_METRICS_CHECKS: Dict[str, Callable[[MetricsConfig], Any]] = {
+    "ece_bins": lambda c: validate_int(c.ece_bins, name="metrics.ece_bins", minimum=2),
+    "ece_threshold": lambda c: validate_fraction(
+        c.ece_threshold, name="metrics.ece_threshold", lower=0.0, lower_inclusive=True
+    ),
+    "bootstrap_n": lambda c: validate_int(
+        c.bootstrap_n, name="metrics.bootstrap_n", minimum=1
+    ),
+    "alpha_adjusted": lambda c: validate_fraction(
+        c.alpha_adjusted, name="metrics.alpha_adjusted"
+    ),
+    "ci_level": lambda c: validate_fraction(c.ci_level, name="metrics.ci_level"),
+    "retention_threshold": lambda c: validate_fraction(
+        c.retention_threshold,
+        name="metrics.retention_threshold",
+        lower=0.0,
+        lower_inclusive=True,
+    ),
+    "c3_gap_threshold": lambda c: validate_fraction(
+        c.c3_gap_threshold, name="metrics.c3_gap_threshold", lower=0.0, lower_inclusive=True
+    ),
+    "deepeval_bertscore_model": lambda c: validate_nonempty_str(
+        c.deepeval_bertscore_model, name="metrics.deepeval_bertscore_model"
+    ),
+}
+
+
+# --------------------------------------------------------------------------
+# Run configuration
+# --------------------------------------------------------------------------
+
 
 #: Convenience bundle, so a script can pass one object around.
 @dataclass(frozen=True)
