@@ -816,6 +816,29 @@ _METRICS_CHECKS: Dict[str, Callable[[MetricsConfig], Any]] = {
 
 @dataclass(frozen=True)
 class Config:
+    """Everything one run needs: study area, paths, split and the sections.
+
+    The object is immutable and validated on construction, so a script can
+    pass it around without re-checking: ``Config(...)`` either returns a
+    consistent configuration or raises :class:`ConfigError` listing every
+    invalid setting.
+    """
+    #: Study city; one of :data:`CITIES`.
+    city: str = "nyc"
+    #: Directory holding the raw provider data.
+    data_dir: str = "data"
+    #: Directory the processed tables and checkpoints are written to.
+    output_dir: str = "outputs"
+    #: Grid cell size in metres.
+    delta_m: float = DELTA_M
+    #: Train / validation / test fractions of the super-blocks.
+    split_fractions: Tuple[float, float, float] = SPLIT_FRACTIONS
+    #: Share of the training partition held out for cross-city evaluation.
+    cross_city_holdout: float = CROSS_CITY_HOLDOUT
+    #: Seed of the super-block assignment.
+    partition_seed: int = PARTITION_SEED
+    #: Side of a super-block, in cells.
+    superblock_cells: int = SUPERBLOCK_CELLS
     stage1: Stage1Config = field(default_factory=Stage1Config)
     stage2: Stage2Config = field(default_factory=Stage2Config)
     stage3: Stage3Config = field(default_factory=Stage3Config)
