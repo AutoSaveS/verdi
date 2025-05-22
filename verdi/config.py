@@ -845,5 +845,273 @@ class Config:
     training: TrainingConfig = field(default_factory=TrainingConfig)
     metrics: MetricsConfig = field(default_factory=MetricsConfig)
 
+    def __post_init__(self) -> None:
+        _apply_checks(self, _CONFIG_CHECKS, header="Config")
+
+    # -- serialisation -----------------------------------------------------
+
+    def to_dict(self) -> Dict[str, object]:
+        """Plain-dict view of the settings, ready to be logged as JSON."""
+        return dataclasses.asdict(self)
+
+    # -- derivation --------------------------------------------------------
+
+    def replace(self, **changes: object) -> "Config":
+        """Return a validated copy with ``changes`` applied to top-level fields."""
+        allowed = {f.name for f in dataclasses.fields(self)}
+        unknown = sorted(set(changes) - allowed)
+        if unknown:
+            raise ConfigError(
+                f"unknown Config field(s): {', '.join(unknown)}; allowed fields are "
+                f"{', '.join(sorted(allowed))}",
+                field=f"config.{unknown[0]}",
+                value=changes[unknown[0]],
+            )
+        return dataclasses.replace(self, **changes)  # type: ignore[arg-type]
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, object]) -> "Config":
+        """Build a validated configuration from a nested mapping.
+
+        The mapping uses the field names of :class:`Config`; a section such as
+        ``"training"`` takes a nested mapping of :class:`TrainingConfig`
+        fields. Missing keys keep their defaults, sequences may be given as
+        lists, and unknown or ill-typed keys raise :class:`ConfigError`.
+        """
+        if not isinstance(data, Mapping):
+            raise ConfigError(
+                f"configuration must be a mapping of field names to values, "
+                f"got {_type_name(data)}",
+                field="config",
+                value=data,
+            )
+        sections = _SECTION_TYPES
+        scalars = _SCALAR_FIELDS
+        unknown = sorted(set(data) - set(scalars) - set(sections))
+        if unknown:
+            allowed = sorted(set(scalars) | set(sections))
+            raise ConfigError(
+                f"unknown configuration key(s): {', '.join(unknown)}; allowed keys "
+                f"are {', '.join(allowed)}",
+                field=f"config.{unknown[0]}",
+                value=data[unknown[0]],
+            )
+        defaults = cls()
+        kwargs: Dict[str, object] = {}
+        for key in scalars:
+            if key in data:
+                kwargs[key] = _coerce_value(
+                    data[key], getattr(defaults, key), name=key
+                )
+        for name, klass in sections.items():
+            if name in data:
+                kwargs[name] = _build_section(klass, data[name], prefix=name)
+        return cls(**kwargs)
+
+
+#: Top-level scalar fields of :class:`Config`.
+_SCALAR_FIELDS: Tuple[str, ...] = (
+    "city",
+    "data_dir",
+    "output_dir",
+    "delta_m",
+    "split_fractions",
+    "cross_city_holdout",
+    "partition_seed",
+    "superblock_cells",
+)
+
+#: Top-level section fields of :class:`Config`.
+_SECTION_TYPES: Dict[str, type] = {
+    "stage1": Stage1Config,
+    "stage2": Stage2Config,
+    "stage3": Stage3Config,
+    "training": TrainingConfig,
+    "metrics": MetricsConfig,
+}
+
+_CONFIG_CHECKS: Dict[str, Callable[[Config], Any]] = {
+    "city": lambda c: validate_choice(c.city, name="city", choices=CITIES),
+    "data_dir": lambda c: validate_path(c.data_dir, name="data_dir"),
+    "output_dir": lambda c: validate_path(c.output_dir, name="output_dir"),
+    "delta_m": lambda c: validate_real(
+        c.delta_m, name="delta_m", minimum=0.0, min_inclusive=False
+    ),
+    "split_fractions": lambda c: validate_split_fractions(
+        c.split_fractions, name="split_fractions"
+    ),
+    "cross_city_holdout": lambda c: validate_fraction(
+        c.cross_city_holdout,
+        name="cross_city_holdout",
+        upper=0.5,
+        upper_inclusive=True,
+    ),
+    "partition_seed": lambda c: validate_seed(c.partition_seed, name="partition_seed"),
+    "superblock_cells": lambda c: validate_int(
+        c.superblock_cells, name="superblock_cells", minimum=1
+    ),
+    "stage1": lambda c: _validate_section(c.stage1, Stage1Config, name="stage1"),
+    "stage2": lambda c: _validate_section(c.stage2, Stage2Config, name="stage2"),
+    "stage3": lambda c: _validate_section(c.stage3, Stage3Config, name="stage3"),
+    "training": lambda c: _validate_section(c.training, TrainingConfig, name="training"),
+    "metrics": lambda c: _validate_section(c.metrics, MetricsConfig, name="metrics"),
+}
+
+
+def validate_config(config: Config) -> Config:
+    """Validate ``config`` and return it, so validation can be chained.
+
+    :class:`Config` already validates on construction; this entry point exists
+    for callers that receive a configuration object from elsewhere and want an
+    explicit check. Every problem found is reported in one
+    :class:`verdi.errors.ConfigError`.
+    """
+    if not isinstance(config, Config):
+        raise ConfigError(
+            f"expected a Config instance, got {_type_name(config)}",
+            field="config",
+            value=config,
+        )
+    _apply_checks(config, _CONFIG_CHECKS, header="Config")
+    return config
+
+
+# --------------------------------------------------------------------------
+# Loading from a mapping or a JSON file
+# --------------------------------------------------------------------------
+
+
+def _coerce_value(value: object, reference: object, *, name: str) -> object:
+    """Coerce ``value`` to the type of ``reference``, or raise ConfigError."""
+    if isinstance(reference, bool):
+        return validate_bool(value, name=name)
+    if isinstance(reference, tuple):
+        if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Iterable):
+            raise ConfigError(
+                f"{name} must be a list of {len(reference)} values, got {value!r}",
+                field=name,
+                value=value,
+            )
+        items = list(value)
+        if len(items) != len(reference):
+            raise ConfigError(
+                f"{name} must contain {len(reference)} values, got {len(items)}: {items!r}",
+                field=name,
+                value=value,
+            )
+        return tuple(
+            _coerce_value(item, ref, name=f"{name}[{index}]")
+            for index, (item, ref) in enumerate(zip(items, reference))
+        )
+    if isinstance(reference, float):
+        return validate_real(value, name=name)
+    if isinstance(reference, int):
+        if isinstance(value, bool) or not _is_number(value):
+            raise ConfigError(
+                f"{name} must be an integer, got {value!r} ({_type_name(value)})",
+                field=name,
+                value=value,
+            )
+        if float(value) != int(value):  # type: ignore[arg-type]
+            raise ConfigError(
+                f"{name} must be an integer, got {value!r}",
+                field=name,
+                value=value,
+            )
+        return int(value)  # type: ignore[arg-type]
+    if isinstance(reference, str):
+        if not isinstance(value, str):
+            raise ConfigError(
+                f"{name} must be a string, got {value!r} ({_type_name(value)})",
+                field=name,
+                value=value,
+            )
+        return value
+    return value  # validated by the section's own checks
+
+
+def _build_section(klass: type, values: object, *, prefix: str) -> object:
+    """Build one section dataclass from a nested mapping."""
+    if not isinstance(values, Mapping):
+        raise ConfigError(
+            f"{prefix} must be a mapping of {klass.__name__} fields, "
+            f"got {_type_name(values)}",
+            field=prefix,
+            value=values,
+        )
+    allowed = {f.name for f in dataclasses.fields(klass)}
+    unknown = sorted(set(values) - allowed)
+    if unknown:
+        raise ConfigError(
+            f"unknown {prefix} setting(s): {', '.join(unknown)}; allowed settings "
+            f"are {', '.join(sorted(allowed))}",
+            field=f"{prefix}.{unknown[0]}",
+            value=values[unknown[0]],
+        )
+    defaults = klass()
+    kwargs = {
+        key: _coerce_value(value, getattr(defaults, key), name=f"{prefix}.{key}")
+        for key, value in values.items()
+    }
+    return klass(**kwargs)
+
+
+def load_config(
+    path: Optional[Union[str, os.PathLike]] = None,
+    **overrides: object,
+) -> Config:
+    """Build a validated :class:`Config` from an optional JSON file and overrides.
+
+    ``path`` may be omitted, in which case the paper defaults are used. The
+    file must hold a JSON object using the field names of :class:`Config`
+    (lists become tuples). Keys in ``overrides`` take precedence over the
+    file; a nested mapping override is merged into the corresponding section
+    instead of replacing it. Any problem — unreadable file, malformed JSON,
+    unknown key, out-of-range value — raises :class:`verdi.errors.ConfigError`.
+    """
+    data: Dict[str, object] = {}
+    if path is not None:
+        location = validate_path(path, name="path")
+        data = _read_json_mapping(location)
+    for key, value in overrides.items():
+        current = data.get(key)
+        if isinstance(current, Mapping) and isinstance(value, Mapping):
+            data[key] = {**current, **value}
+        else:
+            data[key] = value
+    return Config.from_mapping(data)
+
+
+def _read_json_mapping(location: str) -> Dict[str, object]:
+    try:
+        with open(location, "r", encoding="utf-8") as handle:
+            loaded = json.load(handle)
+    except FileNotFoundError:
+        raise ConfigError(
+            f"configuration file not found: {location!r}",
+            field="path",
+            value=location,
+        ) from None
+    except OSError as exc:
+        raise ConfigError(
+            f"cannot read configuration file {location!r}: {exc}",
+            field="path",
+            value=location,
+        ) from exc
+    except json.JSONDecodeError as exc:
+        raise ConfigError(
+            f"configuration file {location!r} is not valid JSON: {exc}",
+            field="path",
+            value=location,
+        ) from exc
+    if not isinstance(loaded, Mapping):
+        raise ConfigError(
+            f"configuration file {location!r} must contain a JSON object, "
+            f"got {_type_name(loaded)}",
+            field="path",
+            value=location,
+        )
+    return dict(loaded)
+
 
 CONFIG = Config()
