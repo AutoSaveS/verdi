@@ -1114,4 +1114,5 @@ def _read_json_mapping(location: str) -> Dict[str, object]:
     return dict(loaded)
 
 
+#: Default configuration: the paper values, validated at import time.
 CONFIG = Config()
