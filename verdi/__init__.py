@@ -23,5 +23,18 @@ from .errors import ConfigError, VerdiError
 
 __version__ = "0.1.0"
 
-#: Study cities.
-CITIES = ("nyc", "paris", "melbourne")
+__all__ = [
+    "__version__",
+    "CITIES",
+    "CONFIG",
+    "Config",
+    "ConfigError",
+    "MetricsConfig",
+    "Stage1Config",
+    "Stage2Config",
+    "Stage3Config",
+    "TrainingConfig",
+    "VerdiError",
+    "load_config",
+    "validate_config",
+]
