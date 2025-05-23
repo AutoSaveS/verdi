@@ -7,6 +7,20 @@ the architecture of Sections 2.4-2.5 and Supplementary Sections S1 and S8.
 exception types every module raises.
 """
 
+from .config import (
+    CITIES,
+    CONFIG,
+    Config,
+    MetricsConfig,
+    Stage1Config,
+    Stage2Config,
+    Stage3Config,
+    TrainingConfig,
+    load_config,
+    validate_config,
+)
+from .errors import ConfigError, VerdiError
+
 __version__ = "0.1.0"
 
 #: Study cities.
