@@ -43,6 +43,7 @@ class PartitionResult:
 
 def superblock_index(grid: Grid, block_cells: int = SUPERBLOCK_CELLS) -> pd.DataFrame:
     """Map every cell to its super-block index."""
+    block_cells = validate_int(block_cells, name="block_cells", minimum=1)
     rows = []
     for grid_id, _, _ in grid.centres():
         i, j = (int(part) for part in grid_id.split("_"))
