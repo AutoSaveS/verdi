@@ -66,6 +66,10 @@ def assign_blocks(
     partitions are disjoint and together cover the grid; because the blocks
     are contiguous, the separation between partitions is at the block scale
     (see the module docstring).
+
+    ``fractions`` must hold three positive proportions summing to one, and
+    ``seed`` must be a non-negative integer. Both are validated here, so a bad
+    split is rejected before any block is assigned.
     """
     frame = superblock_index(grid)
     blocks = (
