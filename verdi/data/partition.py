@@ -102,7 +102,8 @@ def cross_city_holdout(
 
     Drawn from the training blocks only, so the hold-out is not part of the
     fitted parameters. ``fraction`` is taken as a share of the training
-    partition, which is the set the cells are drawn from.
+    partition, which is the set the cells are drawn from; it must lie in
+    ``(0, 0.5]``.
     """
     rng = np.random.default_rng(seed + 1)
     candidates = cells.index[cells == "train"].to_numpy()
