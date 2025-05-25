@@ -71,6 +71,8 @@ def assign_blocks(
     ``seed`` must be a non-negative integer. Both are validated here, so a bad
     split is rejected before any block is assigned.
     """
+    fractions = validate_split_fractions(fractions)
+    seed = validate_seed(seed, name="seed")
     frame = superblock_index(grid)
     blocks = (
         frame[["bx", "by"]].drop_duplicates().sort_values(["bx", "by"]).reset_index(drop=True)
