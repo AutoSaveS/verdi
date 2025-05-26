@@ -105,6 +105,8 @@ def cross_city_holdout(
     partition, which is the set the cells are drawn from; it must lie in
     ``(0, 0.5]``.
     """
+    fraction = validate_fraction(fraction, name="fraction", upper=0.5, upper_inclusive=True)
+    seed = validate_seed(seed, name="seed")
     rng = np.random.default_rng(seed + 1)
     candidates = cells.index[cells == "train"].to_numpy()
     n = int(round(fraction * len(candidates)))
