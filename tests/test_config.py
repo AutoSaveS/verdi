@@ -237,3 +237,124 @@ def test_stage3_rejects_inverted_thresholds():
         Stage3Config(tau_baseline=0.5, tau_vuln=0.8)
     with pytest.raises(ConfigError, match="stage3.tau_baseline"):
         Stage3Config(tau_baseline=1.2)
+
+
+def test_stage3_rejects_missing_strings_and_counts():
+    with pytest.raises(ConfigError, match="stage3.base_model"):
+        Stage3Config(base_model="  ")
+    with pytest.raises(ConfigError, match="stage3.reasoning_levels"):
+        Stage3Config(reasoning_levels=0)
+    with pytest.raises(ConfigError, match="stage3.n_clusters"):
+        Stage3Config(n_clusters=-1)
+
+
+def test_training_rejects_out_of_range_hyperparameters():
+    with pytest.raises(ConfigError, match="training.batch_size"):
+        TrainingConfig(batch_size=0)
+    with pytest.raises(ConfigError, match="training.lr"):
+        TrainingConfig(lr=0.0)
+    with pytest.raises(ConfigError, match="training.lr"):
+        TrainingConfig(lr=1.0)
+    with pytest.raises(ConfigError, match="training.weight_decay"):
+        TrainingConfig(weight_decay=-0.01)
+    with pytest.raises(ConfigError, match="training.seeds"):
+        TrainingConfig(seeds=0)
+    with pytest.raises(ConfigError, match="training.early_stop_patience"):
+        TrainingConfig(early_stop_patience=-1)
+
+
+def test_training_validates_the_loss_weights():
+    with pytest.raises(ConfigError, match="must contain 3 numbers"):
+        TrainingConfig(loss_weights=(0.5, 0.5))
+    with pytest.raises(ConfigError, match="non-negative"):
+        TrainingConfig(loss_weights=(-1.0, 1.0, 1.0))
+    with pytest.raises(ConfigError, match="positive total"):
+        TrainingConfig(loss_weights=(0.0, 0.0, 0.0))
+
+
+def test_training_rejects_an_anneal_longer_than_the_run():
+    with pytest.raises(ConfigError, match="stage1_beta_anneal_epochs"):
+        TrainingConfig(stage1_epochs=10, stage1_beta_anneal_epochs=50)
+
+
+def test_training_validates_the_device_string():
+    assert TrainingConfig(device="cuda:1").device == "cuda:1"
+    with pytest.raises(ConfigError, match="training.device"):
+        TrainingConfig(device="gpu")
+
+
+def test_metrics_rejects_out_of_range_settings():
+    with pytest.raises(ConfigError, match="metrics.ece_bins"):
+        MetricsConfig(ece_bins=1)
+    with pytest.raises(ConfigError, match="metrics.ci_level"):
+        MetricsConfig(ci_level=1.0)
+    with pytest.raises(ConfigError, match="metrics.alpha_adjusted"):
+        MetricsConfig(alpha_adjusted=0.0)
+    with pytest.raises(ConfigError, match="metrics.bootstrap_n"):
+        MetricsConfig(bootstrap_n=0)
+    with pytest.raises(ConfigError, match="metrics.retention_threshold"):
+        MetricsConfig(retention_threshold=1.5)
+    with pytest.raises(ConfigError, match="metrics.deepeval_bertscore_model"):
+        MetricsConfig(deepeval_bertscore_model="")
+
+
+# --------------------------------------------------------------------------
+# Aggregated reporting, derivation and loading
+# --------------------------------------------------------------------------
+
+
+def test_all_problems_are_reported_in_one_error():
+    with pytest.raises(ConfigError) as excinfo:
+        Config(city="boston", delta_m=-1, split_fractions=(0.5, 0.5, 0.5))
+    error = excinfo.value
+    assert len(error.problems) == 3
+    message = str(error)
+    for field in ("city", "delta_m", "split_fractions"):
+        assert field in message
+    assert message.startswith("invalid Config:")
+
+
+def test_validate_config_rejects_non_config_objects():
+    with pytest.raises(ConfigError, match="expected a Config instance"):
+        validate_config({"city": "nyc"})
+
+
+def test_replace_validates_and_preserves_the_original():
+    base = Config()
+    other = base.replace(city="paris")
+    assert other.city == "paris"
+    assert base.city == "nyc"
+    with pytest.raises(ConfigError, match="city"):
+        base.replace(city="boston")
+    with pytest.raises(ConfigError, match="unknown Config field"):
+        base.replace(colour="red")
+
+
+def test_from_mapping_accepts_lists_and_ignores_missing_keys():
+    config = Config.from_mapping(
+        {"split_fractions": [0.6, 0.2, 0.2], "training": {"loss_weights": [1, 1, 1]}}
+    )
+    assert config.split_fractions == pytest.approx((0.6, 0.2, 0.2))
+    assert config.training.loss_weights == pytest.approx((1.0, 1.0, 1.0))
+    assert config.training.batch_size == TrainingConfig().batch_size
+    assert config.city == "nyc"
+
+
+def test_from_mapping_rejects_unknown_keys():
+    with pytest.raises(ConfigError, match="unknown configuration key"):
+        Config.from_mapping({"colour": "red"})
+    with pytest.raises(ConfigError, match="unknown training setting"):
+        Config.from_mapping({"training": {"seed": 5}})
+
+
+def test_from_mapping_rejects_ill_typed_values():
+    with pytest.raises(ConfigError, match="superblock_cells must be an integer"):
+        Config.from_mapping({"superblock_cells": "5"})
+    with pytest.raises(ConfigError, match="partition_seed must be an integer"):
+        Config.from_mapping({"partition_seed": 1.5})
+    with pytest.raises(ConfigError, match="data_dir must be a string"):
+        Config.from_mapping({"data_dir": 7})
+    with pytest.raises(ConfigError, match="must be a mapping"):
+        Config.from_mapping({"training": 5})
+    with pytest.raises(ConfigError, match="configuration must be a mapping"):
+        Config.from_mapping([("city", "nyc")])
