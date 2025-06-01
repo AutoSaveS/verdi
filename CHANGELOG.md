@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `verdi/errors.py` with the shared `VerdiError` base class and the
+  `ConfigError` raised by configuration validation. `ConfigError` records the
+  offending `field`, the rejected `value` and every `problem` found in one
+  validation pass, so a misconfigured run reports everything at once.
+- Typed, validated configuration in `verdi/config.py`: a `Config` object now
+  bundles the run-level settings (`city`, `data_dir`, `output_dir`, `delta_m`,
+  `split_fractions`, `cross_city_holdout`, `partition_seed`,
+  `superblock_cells`) with the Stage 1–3, training and metric sections. Every
+  field is checked on construction and invalid values fail fast with a message
+  naming the field, the value and the acceptable range.
+- Reusable validators in `verdi/config.py`: `validate_int`, `validate_real`,
+  `validate_fraction`, `validate_bool`, `validate_nonempty_str`,
+  `validate_choice`, `validate_path`, `validate_seed`, `validate_device`,
+  `validate_int_tuple`, `validate_real_tuple` and `validate_split_fractions`.
+- Configuration loading helpers: `Config.from_mapping` (JSON-style nested
+  mappings, lists coerced to tuples, unknown keys rejected),
+  `Config.replace` (validated copy), `Config.to_dict` (JSON-ready record of
+  the settings a run used), `validate_config` and `load_config(path,
+  **overrides)` for reading a JSON configuration file with section overrides.
+- `verdi/__init__.py` now re-exports the public API: `Config`, the section
+  configs, `CONFIG`, `load_config`, `validate_config`, `CITIES`, `VerdiError`
+  and `ConfigError`.
+- `tests/test_config.py` covering the schema defaults, immutability, split
+  ratios, seeds, paths, grid settings, every model/training/metric section,
+  aggregated error reporting, the loading helpers and the error hierarchy.
+
+### Changed
+
+- `verdi/config.py` is now the single place where configuration is validated:
+  the model sections (`Stage1Config`, `Stage2Config`, `Stage3Config`,
+  `TrainingConfig`, `MetricsConfig`) validate their own fields, and `CITIES`
+  is derived from `STUDY_AREAS` instead of being duplicated in the package
+  `__init__`.
+- `verdi/data/partition.py` validates its split arguments before assigning
+  blocks: `assign_blocks` rejects fractions that do not sum to one or are
+  outside `(0, 1)`, `cross_city_holdout` restricts the hold-out share to
+  `(0, 0.5]`, and `superblock_index` requires a positive block size. Bad calls
+  now raise `ConfigError` instead of producing a silently wrong split.
