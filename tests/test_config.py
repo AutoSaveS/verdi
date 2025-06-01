@@ -358,3 +358,117 @@ def test_from_mapping_rejects_ill_typed_values():
         Config.from_mapping({"training": 5})
     with pytest.raises(ConfigError, match="configuration must be a mapping"):
         Config.from_mapping([("city", "nyc")])
+
+
+def test_from_mapping_accepts_whole_float_seeds():
+    config = Config.from_mapping({"partition_seed": 7.0})
+    assert config.partition_seed == 7
+    assert isinstance(config.partition_seed, int)
+
+
+def test_load_config_without_a_file_uses_the_defaults():
+    assert load_config() == CONFIG
+    assert load_config(city="melbourne").city == "melbourne"
+
+
+def test_load_config_reads_a_json_file(tmp_path):
+    path = tmp_path / "run.json"
+    path.write_text(
+        json.dumps(
+            {
+                "city": "paris",
+                "split_fractions": [0.6, 0.2, 0.2],
+                "training": {"batch_size": 128},
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = load_config(path)
+    assert config.city == "paris"
+    assert config.split_fractions == pytest.approx((0.6, 0.2, 0.2))
+    assert config.training.batch_size == 128
+    assert config.training.lr == TrainingConfig().lr
+
+
+def test_load_config_merges_section_overrides(tmp_path):
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps({"training": {"batch_size": 128}}), encoding="utf-8")
+    config = load_config(path, training={"lr": 1e-3})
+    assert config.training.batch_size == 128
+    assert config.training.lr == pytest.approx(1e-3)
+
+
+def test_load_config_reports_a_missing_file(tmp_path):
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(tmp_path / "absent.json")
+    assert "not found" in str(excinfo.value)
+    assert excinfo.value.field == "path"
+
+
+def test_load_config_reports_invalid_json(tmp_path):
+    path = tmp_path / "broken.json"
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(ConfigError, match="not valid JSON"):
+        load_config(path)
+
+
+def test_load_config_rejects_a_non_object_document(tmp_path):
+    path = tmp_path / "list.json"
+    path.write_text("[1, 2, 3]", encoding="utf-8")
+    with pytest.raises(ConfigError, match="must contain a JSON object"):
+        load_config(path)
+
+
+def test_load_config_validates_values_from_the_file(tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps({"delta_m": -5}), encoding="utf-8")
+    with pytest.raises(ConfigError, match="delta_m"):
+        load_config(path)
+
+
+# --------------------------------------------------------------------------
+# Error types
+# --------------------------------------------------------------------------
+
+
+def test_error_hierarchy_and_context_formatting():
+    error = VerdiError("boom", context={"field": "delta_m"})
+    assert isinstance(error, Exception)
+    assert isinstance(ConfigError("x"), VerdiError)
+    assert str(error) == "boom (field='delta_m')"
+    assert str(VerdiError("plain")) == "plain"
+    single = ConfigError("too small", field="delta_m", value=-1)
+    assert "too small" in str(single)
+    assert "delta_m" in str(single)
+
+
+def test_config_error_from_problems_lists_each_problem():
+    error = ConfigError.from_problems(["first bad", "second bad"], header="invalid Config")
+    assert error.problems == ("first bad", "second bad")
+    assert "invalid Config:" in str(error)
+    assert "  - first bad" in str(error)
+    assert "  - second bad" in str(error)
+    with pytest.raises(ValueError):
+        ConfigError.from_problems([])
+
+
+# --------------------------------------------------------------------------
+# Partition helpers reject bad splits before assigning blocks
+# --------------------------------------------------------------------------
+
+
+class _StubGrid:
+    """Minimal grid stand-in so the partition checks need no numeric stack."""
+
+    def centres(self):
+        return [(f"{i}_{j}", 0.0, 0.0) for i in range(10) for j in range(10)]
+
+
+def test_partition_validates_its_split_arguments():
+    partition = pytest.importorskip("verdi.data.partition")
+    with pytest.raises(ConfigError, match="split_fractions"):
+        partition.assign_blocks(_StubGrid(), fractions=(0.5, 0.5, 0.5))
+    with pytest.raises(ConfigError, match="seed"):
+        partition.assign_blocks(_StubGrid(), seed=-1)
+    with pytest.raises(ConfigError, match="block_cells"):
+        partition.superblock_index(_StubGrid(), block_cells=0)
