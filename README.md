@@ -56,7 +56,8 @@ flowchart LR
 
 | Path | Purpose |
 |---|---|
-| `verdi/config.py` | All parameters and their defaults |
+| `verdi/config.py` | All parameters, their defaults, the typed `Config` and its validation |
+| `verdi/errors.py` | Shared `VerdiError` and `ConfigError` types |
 | `verdi/labels/` | `R*_A`, `R*_B`, `R*_C` and the label-fusion strategies |
 | `verdi/data/` | Census harmonisation, grid construction, exclusion rules, z-scores, spatial partitioning, output schema |
 | `verdi/model/` | Stages 1–3 and their losses |
