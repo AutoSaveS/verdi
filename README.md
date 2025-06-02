@@ -101,6 +101,48 @@ simulates the city, so its output exercises the plumbing and the label
 formulas; replace the synthetic inputs with the provider data listed in
 [docs/data_sources.md](docs/data_sources.md) to build the real tables.
 
+## Configuration
+
+Every parameter lives in `verdi/config.py`. The module-level constants are the
+values of the paper; `Config` bundles the settings of one run into an immutable
+object and validates each field on construction, so a bad value fails where it
+is defined instead of surfacing later in the data or model code:
+
+```python
+from verdi import Config, ConfigError, load_config
+
+config = Config(city="paris", split_fractions=(0.6, 0.2, 0.2))
+config.training.device          # 'cpu'
+config.to_dict()                # JSON-ready record of the settings
+
+# A JSON file plus keyword overrides; nested overrides are merged per section
+config = load_config("run.json", training={"batch_size": 128})
+
+# Invalid settings raise one ConfigError listing every problem found
+try:
+    Config(city="boston", split_fractions=(0.5, 0.5, 0.5))
+except ConfigError as exc:
+    print(exc.field, exc.problems)   # 'city', all problems in one pass
+```
+
+| Field | Meaning | Default |
+|---|---|---|
+| `city` | Study city; one of `CITIES` (`nyc`, `paris`, `melbourne`) | `"nyc"` |
+| `data_dir`, `output_dir` | Raw-data and output directories | `"data"`, `"outputs"` |
+| `delta_m` | Grid cell size in metres, `> 0` | `100` |
+| `split_fractions` | Train / validation / test shares, each in `(0, 1)`, summing to `1` | `(0.70, 0.15, 0.15)` |
+| `cross_city_holdout` | Share of the training partition held out, in `(0, 0.5]` | `0.10` |
+| `partition_seed` | Seed of the super-block assignment | `20260101` |
+| `superblock_cells` | Side of a super-block in cells | `5` |
+| `stage1`, `stage2`, `stage3` | Model sections (Section 2.4, Table S23) | paper values |
+| `training` | Optimisation, seeds and loss weights (Table S24) | paper values |
+| `metrics` | Calibration, bootstrap and threshold settings | paper values |
+
+`verdi/__init__.py` re-exports `Config`, the section configs, `CONFIG`,
+`load_config`, `validate_config`, `CITIES`, `VerdiError` and `ConfigError`; all
+package errors derive from `VerdiError`, so callers can catch one base class.
+The current settings are recorded in [CHANGELOG.md](CHANGELOG.md).
+
 ## Data
 
 Raw provider data is not distributed here. The censuses (TreesCount! 2015,
