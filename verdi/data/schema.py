@@ -6,14 +6,23 @@ flags, dominant species, tree count, data completeness and partition
 assignment (Supplementary Section S4.5). Column names are declared in one place so they can
 be renamed without touching the label code.
 
+The module also owns the schema guards: :func:`normalise_columns` canonicalises
+column names (whitespace, case, documented aliases), :func:`coerce` adds the
+declared columns with the right dtypes and :func:`validate_table` rejects
+missing required fields, duplicated grid ids, non-numeric or non-finite values
+and out-of-range coordinates. Every rejection raises
+:class:`verdi.errors.DataError`.
+
 Parquet output needs ``pyarrow``; :func:`write_table` falls back to CSV and
 says so, because the dependency is optional in ``requirements.txt``.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+import re
+from typing import Dict, List, Optional, Sequence, Tuple
 
+import numpy as np
 import pandas as pd
 
 from ..config import LATENT_FACTORS
