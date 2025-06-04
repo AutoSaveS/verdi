@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import LATENT_FACTORS
+from ..errors import DataError
 
 #: Vegetation configuration vector (Supplementary Table S8).
 V_COLUMNS: List[str] = [
@@ -82,8 +83,60 @@ MODALITY_AVAILABILITY: Dict[str, Dict[str, bool]] = {
 #: Latent factors exported for the typology step.
 LATENT_COLUMNS: List[str] = [f"z_{name}" for name in LATENT_FACTORS]
 
-#: Columns present in the per-city table.
+#: Resilient-condition labels (Supplementary Section S4.3).
+LABEL_COLUMNS: Tuple[str, ...] = ("R_A", "R_B", "R_C")
+
+#: Availability / hold-out flags.
+FLAG_COLUMNS: Tuple[str, ...] = (
+    "R_A_available", "R_B_available", "R_C_available", "cross_city_holdout",
+)
+
+#: Identifier columns that must be present and unique.
+ID_COLUMNS: Tuple[str, ...] = ("grid_id",)
+
+#: Projected (metre) and geographic coordinate columns.
+COORD_COLUMNS: Tuple[str, ...] = ("x_utm", "y_utm", "lon", "lat")
+
+#: String-valued columns.
+TEXT_COLUMNS: Tuple[str, ...] = ("grid_id", "city", "dominant_species", "partition")
+
+#: Columns the table must carry before it can be used downstream.
+REQUIRED_COLUMNS: Tuple[str, ...] = ("grid_id",)
+
+#: Every column that must hold real numbers when present.
+NUMERIC_COLUMNS: Tuple[str, ...] = (
+    COORD_COLUMNS
+    + tuple(V_COLUMNS)
+    + tuple(E_COLUMNS)
+    + tuple(LATENT_COLUMNS)
+    + LABEL_COLUMNS
+    + ("tree_count_obs", "completeness")
+)
+
+#: Valid WGS84 ranges for the geographic coordinate columns.
+COORD_BOUNDS: Dict[str, Tuple[float, float]] = {
+    "lon": (-180.0, 180.0),
+    "lat": (-90.0, 90.0),
+}
+
+#: Common alternative spellings accepted by :func:`normalise_columns`.
+COLUMN_ALIASES: Dict[str, str] = {
+    "id": "grid_id",
+    "grid": "grid_id",
+    "gridid": "grid_id",
+    "grid_index": "grid_id",
+    "city_name": "city",
+    "split": "partition",
+    "partition_split": "partition",
+    "x": "x_utm",
+    "y": "y_utm",
+    "longitude": "lon",
+    "latitude": "lat",
+}
+
+
 def columns() -> List[str]:
+    """Columns present in the per-city table."""
     return (
         ["grid_id", "x_utm", "y_utm", "lon", "lat", "city"]
         + V_COLUMNS
