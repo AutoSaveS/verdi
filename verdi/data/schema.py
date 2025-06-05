@@ -326,21 +326,36 @@ def coerce(table: pd.DataFrame) -> pd.DataFrame:
     columns so a missing label is reported unavailable. The result is checked
     with :func:`validate_table` before being returned in schema order.
     """
-    out = table.copy()
+    out = normalise_columns(table)
     for column in columns():
         if column not in out.columns:
-            out[column] = pd.NA
-    for label in ("R_A", "R_B", "R_C"):
-        flag = f"{label}_available"
-        if label in table.columns:
-            out[flag] = table[label].notna()
-        else:
-            out[flag] = False
-    out["cross_city_holdout"] = out["cross_city_holdout"].fillna(False).astype(bool)
+            if column in NUMERIC_COLUMNS:
+                out[column] = np.nan
+            elif column in FLAG_COLUMNS:
+                out[column] = False
+            else:
+                out[column] = pd.NA
+
+    for label in LABEL_COLUMNS:
+        out[f"{label}_available"] = out[label].notna()
+
+    for column in TEXT_COLUMNS:
+        if column in out.columns:
+            values = out[column].astype(object)
+            out[column] = values.map(lambda value: value.strip() if isinstance(value, str) else value)
+    for column in NUMERIC_COLUMNS:
+        if column in out.columns:
+            out[column] = _as_float(out[column], column)
+    for column in FLAG_COLUMNS:
+        if column in out.columns:
+            out[column] = _as_bool(out[column], column)
+
+    out = validate_table(out, required=REQUIRED_COLUMNS)
     return out[columns()]
 
 
-def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True) -> str:
+def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
+                validate: bool = True) -> str:
     """Write the table as Parquet when ``pyarrow`` is available, else CSV.
 
     Returns the path actually written.
