@@ -149,11 +149,182 @@ def columns() -> List[str]:
     )
 
 
-def coerce(table: pd.DataFrame) -> pd.DataFrame:
-    """Return the table with every declared column present and typed.
+_CANONICAL_LOOKUP: Dict[str, str] = {name.lower(): name for name in columns()}
 
-    Missing columns are added as NaN so downstream code can rely on the
-    schema; availability flags default to False for a missing label column.
+
+def normalise_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Return a copy of ``frame`` with canonical, de-duplicated column names.
+
+    Leading/trailing whitespace, spaces, hyphens and repeated underscores are
+    normalised, case is folded onto the declared names and the documented
+    aliases (:data:`COLUMN_ALIASES`) are mapped onto their canonical form.
+    Two source columns that normalise to the same name raise
+    :class:`DataError` instead of silently shadowing one another.
+    """
+    if not isinstance(frame, pd.DataFrame):
+        raise DataError(
+            "expected a pandas DataFrame",
+            field="table",
+            value=type(frame).__name__,
+        )
+    if frame.columns.has_duplicates:
+        duplicates = sorted({str(name) for name in frame.columns[frame.columns.duplicated()]})
+        raise DataError("duplicate column names", field="columns", value=duplicates)
+
+    lookup = {name.lower(): name for name in columns()}
+    renames: Dict[object, str] = {}
+    sources: Dict[str, List[str]] = {}
+    for column in frame.columns:
+        key = str(column).strip().lower()
+        key = re.sub(r"[\s\-]+", "_", key)
+        key = re.sub(r"_+", "_", key)
+        target = lookup.get(key) or COLUMN_ALIASES.get(key, key)
+        renames[column] = target
+        sources.setdefault(target, []).append(str(column))
+
+    clashes = {target: names for target, names in sources.items() if len(names) > 1}
+    if clashes:
+        raise DataError(
+            "columns normalise to the same name",
+            field="columns",
+            value=clashes,
+        )
+
+    out = frame.copy()
+    out.columns = [renames[column] for column in frame.columns]
+    return out
+
+
+def _as_float(series: pd.Series, column: str) -> pd.Series:
+    """Coerce ``series`` to float, raising :class:`DataError` on bad entries."""
+    cleaned = series.astype(object).where(series.notna(), np.nan)
+    converted = pd.to_numeric(cleaned, errors="coerce").astype(float)
+    bad = series.notna() & converted.isna()
+    if bad.any():
+        examples = [str(value) for value in series[bad].unique()[:5]]
+        raise DataError(
+            f"column {column!r} contains non-numeric values",
+            field=column,
+            value=examples,
+        )
+    return converted
+
+
+def _as_bool(series: pd.Series, column: str) -> pd.Series:
+    """Coerce ``series`` to bool, treating missing entries as ``False``."""
+    def convert(value: object) -> bool:
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
+        if isinstance(value, (int, np.integer)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, (float, np.floating)) and value in (0.0, 1.0):
+            return bool(value)
+        if isinstance(value, str):
+            token = value.strip().lower()
+            if token in {"true", "1", "yes"}:
+                return True
+            if token in {"false", "0", "no", ""}:
+                return False
+        raise DataError(
+            f"column {column!r} is not boolean",
+            field=column,
+            value=repr(value),
+        )
+
+    cleaned = series.astype(object).where(series.notna(), False)
+    return cleaned.map(convert).astype(bool)
+
+
+def validate_table(
+    table: pd.DataFrame,
+    *,
+    required: Sequence[str] = REQUIRED_COLUMNS,
+    finite: Sequence[str] = (),
+    allow_nan: bool = True,
+    unique: Sequence[str] = ID_COLUMNS,
+) -> pd.DataFrame:
+    """Validate ``table`` against the schema and return it unchanged.
+
+    Every problem found in one pass is reported through a single
+    :class:`DataError`:
+
+    * missing ``required`` columns;
+    * duplicated values in the ``unique`` identifier columns;
+    * non-numeric entries in any numeric column (declared columns plus
+      ``finite``);
+    * infinite values in any numeric column, and missing values in the
+      ``finite`` columns (or everywhere when ``allow_nan`` is ``False``);
+    * ``lon``/``lat`` outside their WGS84 ranges.
+    """
+    if not isinstance(table, pd.DataFrame):
+        raise DataError(
+            "expected a pandas DataFrame",
+            field="table",
+            value=type(table).__name__,
+        )
+    if table.columns.has_duplicates:
+        duplicates = sorted({str(name) for name in table.columns[table.columns.duplicated()]})
+        raise DataError("duplicate column names", field="columns", value=duplicates)
+
+    problems: List[str] = []
+
+    missing = [column for column in required if column not in table.columns]
+    if missing:
+        problems.append(f"missing required column(s): {', '.join(missing)}")
+
+    for column in unique:
+        if column not in table.columns:
+            continue
+        values = table[column]
+        mask = values.duplicated(keep=False) & values.notna()
+        if mask.any():
+            examples = [str(value) for value in values[mask].unique()[:5]]
+            problems.append(
+                f"duplicate values in {column!r}: {int(mask.sum())} rows, e.g. {examples}"
+            )
+
+    numeric = list(dict.fromkeys(
+        [column for column in table.columns if column in NUMERIC_COLUMNS]
+        + [column for column in finite if column in table.columns]
+    ))
+    for column in numeric:
+        series = table[column]
+        try:
+            values = _as_float(series, column)
+        except DataError as error:
+            problems.append(str(error))
+            continue
+        array = values.to_numpy(dtype=float)
+        n_inf = int(np.isinf(array).sum())
+        if n_inf:
+            problems.append(f"column {column!r} contains {n_inf} non-finite value(s)")
+        n_nan = int(np.isnan(array).sum())
+        if n_nan and (not allow_nan or column in finite):
+            problems.append(f"column {column!r} contains {n_nan} missing value(s)")
+        bounds = COORD_BOUNDS.get(column)
+        if bounds is not None:
+            low, high = bounds
+            outside = (array < low) | (array > high)
+            if outside.any():
+                example = float(array[outside][0])
+                problems.append(
+                    f"column {column!r} has {int(outside.sum())} value(s) outside "
+                    f"[{low:g}, {high:g}], e.g. {example:g}"
+                )
+
+    if problems:
+        raise DataError.from_problems(problems, header="invalid table")
+    return table
+
+
+def coerce(table: pd.DataFrame) -> pd.DataFrame:
+    """Return the table with every declared column present, named and typed.
+
+    Column names are canonicalised first (:func:`normalise_columns`), missing
+    declared columns are added as ``NaN`` (numeric), ``False`` (flags) or
+    ``pd.NA`` (text), and the availability flags are recomputed from the label
+    columns so a missing label is reported unavailable. The result is checked
+    with :func:`validate_table` before being returned in schema order.
     """
     out = table.copy()
     for column in columns():
