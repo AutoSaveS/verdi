@@ -358,8 +358,13 @@ def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
                 validate: bool = True) -> str:
     """Write the table as Parquet when ``pyarrow`` is available, else CSV.
 
+    The table is validated against the schema first unless ``validate=False``.
     Returns the path actually written.
     """
+    if not isinstance(path, str) or not path.strip():
+        raise DataError("output path must be a non-empty string", field="path", value=path)
+    if validate:
+        validate_table(table, required=REQUIRED_COLUMNS)
     if prefer_parquet:
         try:
             import pyarrow  # noqa: F401
@@ -373,8 +378,29 @@ def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
     return path
 
 
-def read_table(path: str) -> pd.DataFrame:
-    """Read a table written by :func:`write_table`."""
-    if path.endswith(".parquet"):
-        return pd.read_parquet(path)
-    return pd.read_csv(path)
+def read_table(path: str, validate: bool = True) -> pd.DataFrame:
+    """Read a table written by :func:`write_table`.
+
+    Column names are canonicalised on read; ``validate`` runs
+    :func:`validate_table` on the result. Unsupported extensions raise
+    :class:`DataError` rather than being guessed at.
+    """
+    if not isinstance(path, str) or not path.strip():
+        raise DataError("input path must be a non-empty string", field="path", value=path)
+    lower = path.lower()
+    if lower.endswith(".parquet"):
+        frame = pd.read_parquet(path)
+    elif lower.endswith(".csv"):
+        frame = pd.read_csv(path)
+    elif lower.endswith(".tsv"):
+        frame = pd.read_csv(path, sep="\t")
+    else:
+        raise DataError(
+            "unsupported table format; expected .parquet, .csv or .tsv",
+            field="path",
+            value=path,
+        )
+    frame = normalise_columns(frame)
+    if validate:
+        validate_table(frame, required=REQUIRED_COLUMNS)
+    return frame
