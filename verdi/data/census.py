@@ -15,16 +15,21 @@ coordinates             ``lat``, ``lon``   GeoJSON centroid    ``geo_point_2d``
 ======================  =================  ==================  ==========================
 
 The unit of the Paris circumference is an argument, and unmapped health
-classes raise rather than silently becoming NaN.
+classes raise rather than silently becoming NaN. Required source fields are
+checked before any column is read, DBH values must be numeric, finite and
+non-negative, and the assembled coordinates must lie inside the WGS84 ranges
+(latitude in [-90, 90], longitude in [-180, 180]); each problem raises
+:class:`verdi.errors.DataError` with the offending field named.
 """
 
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
+from ..errors import DataError
 from ..labels.r_a import harmonise_health
 
 #: Source field names per city, as in Supplementary Table S7.
