@@ -65,14 +65,73 @@ FIELD_MAP: Dict[str, Dict[str, Optional[str]]] = {
 
 INCH_TO_CM = 2.54
 
+#: Valid WGS84 ranges for the assembled coordinates.
+COORD_BOUNDS: Dict[str, Tuple[float, float]] = {
+    "lon": (-180.0, 180.0),
+    "lat": (-90.0, 90.0),
+}
+
+
+def _numeric_series(values: pd.Series, *, name: str, non_negative: bool = True) -> pd.Series:
+    """Coerce ``values`` to float, rejecting non-numeric/infinite/negative entries.
+
+    Missing entries stay missing; ``±inf`` and negative measurements raise
+    :class:`DataError` naming ``name``.
+    """
+    series = pd.Series(values)
+    cleaned = series.astype(object).where(series.notna(), np.nan)
+    converted = pd.to_numeric(cleaned, errors="coerce").astype(float)
+    bad = series.notna() & converted.isna()
+    if bad.any():
+        examples = [str(value) for value in series[bad].unique()[:5]]
+        raise DataError(
+            f"{name} must be numeric", field=name, value=examples
+        )
+    array = converted.to_numpy(dtype=float)
+    non_finite = np.isinf(array)
+    if non_finite.any():
+        raise DataError(
+            f"{name} must be finite",
+            field=name,
+            value=f"{int(non_finite.sum())} infinite value(s)",
+        )
+    if non_negative:
+        negative = array < 0
+        if negative.any():
+            raise DataError(
+                f"{name} must be non-negative", field=name, value=float(array[negative][0])
+            )
+    return converted
+
+
+def _bounded_coordinate(values: pd.Series, *, name: str) -> pd.Series:
+    """Validate a coordinate column lies inside its WGS84 range."""
+    converted = _numeric_series(values, name=name, non_negative=False)
+    low, high = COORD_BOUNDS[name]
+    array = converted.to_numpy(dtype=float)
+    outside = (array < low) | (array > high)
+    if outside.any():
+        raise DataError(
+            f"{name} outside the WGS84 range [{low:g}, {high:g}]",
+            field=name,
+            value=float(array[outside][0]),
+        )
+    return converted
+
 
 def to_db_cm(values: pd.Series, unit: str) -> pd.Series:
     """Convert a diameter measurement to centimetres.
 
-    ``unit`` is ``"in"``, ``"cm"`` or ``"circumference"`` (a circumference in
-    the same unit as the length; the caller passes that unit through
-    ``circumference_unit`` in :func:`harmonise`).
+    ``unit`` is ``"in"`` or ``"cm"``; anything else raises
+    :class:`DataError`. Values must be numeric, finite and non-negative.
     """
+    if unit not in {"in", "cm"}:
+        raise DataError(
+            f"unsupported DBH unit {unit!r}; expected 'in' or 'cm'",
+            field="unit",
+            value=unit,
+        )
+    converted = _numeric_series(values, name="dbh")
     if unit == "in":
         return values.astype(float) * INCH_TO_CM
     if unit == "cm":
