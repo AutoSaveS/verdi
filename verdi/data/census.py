@@ -221,13 +221,42 @@ def harmonise(
     An unknown city or a missing source field raises :class:`DataError`
     before any column is read.
     """
+    if city not in FIELD_MAP:
+        raise DataError(
+            f"unknown city {city!r}; expected one of {sorted(FIELD_MAP)}",
+            field="city",
+            value=city,
+        )
+    if not isinstance(frame, pd.DataFrame):
+        raise DataError(
+            "expected a pandas DataFrame",
+            field="frame",
+            value=type(frame).__name__,
+        )
     spec = FIELD_MAP[city]
+
+    required: List[str] = [spec["dbh"]]
+    if spec.get("species_parts"):
+        required.extend(spec["species_parts"])
+    else:
+        required.append(spec["species"])
+    if spec["health"] is not None:
+        required.append(spec["health"])
+    missing = [column for column in required if column not in frame.columns]
+    if missing:
+        raise DataError(
+            f"census frame for {city!r} is missing required field(s): {', '.join(missing)}",
+            field="columns",
+            value=missing,
+            problems=[f"missing field {column!r}" for column in missing],
+        )
+
     out = pd.DataFrame(index=frame.index)
 
     if spec.get("species_parts"):
         genus, epithet = spec["species_parts"]
-        out["species"] = (
-            frame[genus].astype(str).str.strip()
+        species = (
+            frame[genus].astype("string").str.strip()
             + " "
             + frame[epithet].astype(str).str.strip()
         )
