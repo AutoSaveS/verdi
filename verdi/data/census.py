@@ -133,10 +133,78 @@ def to_db_cm(values: pd.Series, unit: str) -> pd.Series:
         )
     converted = _numeric_series(values, name="dbh")
     if unit == "in":
-        return values.astype(float) * INCH_TO_CM
-    if unit == "cm":
-        return values.astype(float)
-    raise ValueError(f"unsupported DBH unit {unit!r}")
+        return converted * INCH_TO_CM
+    return converted
+
+
+def _coordinates(
+    frame: pd.DataFrame,
+    city: str,
+    spec: Dict[str, Optional[str]],
+    geometry_centroids: Optional[pd.DataFrame],
+) -> Tuple[pd.Series, pd.Series]:
+    """Resolve the ``lat``/``lon`` columns for one city's census records."""
+    if spec.get("geometry"):
+        if geometry_centroids is None:
+            raise DataError(
+                f"{city!r} records carry geometry; pass geometry_centroids with 'lat' and 'lon'",
+                field="geometry_centroids",
+            )
+        if not isinstance(geometry_centroids, pd.DataFrame):
+            raise DataError(
+                "geometry_centroids must be a DataFrame",
+                field="geometry_centroids",
+                value=type(geometry_centroids).__name__,
+            )
+        missing = [name for name in ("lat", "lon") if name not in geometry_centroids.columns]
+        if missing:
+            raise DataError(
+                "geometry_centroids must have 'lat' and 'lon' columns",
+                field="columns",
+                value=missing,
+            )
+        if len(geometry_centroids) != len(frame):
+            raise DataError(
+                "geometry_centroids must hold one row per census record",
+                field="geometry_centroids",
+                value=(len(geometry_centroids), len(frame)),
+            )
+        lat = pd.Series(
+            geometry_centroids["lat"].to_numpy(), index=frame.index, dtype=object
+        )
+        lon = pd.Series(
+            geometry_centroids["lon"].to_numpy(), index=frame.index, dtype=object
+        )
+        return lat, lon
+
+    point_column = spec.get("point")
+    lat_column, lon_column = spec.get("lat"), spec.get("lon")
+    if point_column and point_column in frame.columns:
+        point = frame[point_column]
+        has_dicts = point.map(lambda value: isinstance(value, dict)).any()
+        if has_dicts or (frame.empty and point.dtype == object):
+            lat = point.map(lambda p: p.get("lat") if isinstance(p, dict) else np.nan)
+            lon = point.map(lambda p: p.get("lon") if isinstance(p, dict) else np.nan)
+            return lat, lon
+        if lat_column in frame.columns and lon_column in frame.columns:
+            return frame[lat_column], frame[lon_column]
+    elif (
+        lat_column and lon_column
+        and lat_column in frame.columns and lon_column in frame.columns
+    ):
+        return frame[lat_column], frame[lon_column]
+
+    missing = [
+        column for column in (point_column, lat_column, lon_column)
+        if column and column not in frame.columns
+    ]
+    if missing or not (lat_column and lon_column):
+        raise DataError(
+            f"census frame for {city!r} is missing coordinate field(s)",
+            field="columns",
+            value=missing or [name for name in (point_column, lat_column, lon_column) if name],
+        )
+    return frame[lat_column], frame[lon_column]
 
 
 def harmonise(
@@ -146,10 +214,12 @@ def harmonise(
     geometry_centroids: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """Return a frame with the unified columns ``species``, ``dbh_cm``,
-    ``health_grade``, ``lat`` and ``lon``.
+    ``health_grade``, ``health``, ``lat``, ``lon`` and ``city``.
 
-    ``geometry_centroids`` is an optional frame indexed like ``frame`` giving
-    ``lat`` and ``lon`` for the Melbourne GeoJSON records.
+    ``geometry_centroids`` is an optional frame giving ``lat`` and ``lon``
+    for the Melbourne GeoJSON records (one row per census record, in order).
+    An unknown city or a missing source field raises :class:`DataError`
+    before any column is read.
     """
     spec = FIELD_MAP[city]
     out = pd.DataFrame(index=frame.index)
