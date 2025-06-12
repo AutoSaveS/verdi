@@ -258,11 +258,14 @@ def harmonise(
         species = (
             frame[genus].astype("string").str.strip()
             + " "
-            + frame[epithet].astype(str).str.strip()
-        )
+            + frame[epithet].astype("string").str.strip()
+        ).str.strip()
+        out["species"] = species.astype(object)
     else:
-        out["species"] = frame[spec["species"]].astype(str).str.strip()
+        species = frame[spec["species"]].astype("string").str.strip()
+        out["species"] = species.astype(object)
 
+    dbh = _numeric_series(frame[spec["dbh"]], name=spec["dbh"])
     unit = spec["dbh_unit"]
     if unit == "circumference":
         out["dbh_cm"] = frame[spec["dbh"]].astype(float) / np.pi
