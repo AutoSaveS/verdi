@@ -268,11 +268,9 @@ def harmonise(
     dbh = _numeric_series(frame[spec["dbh"]], name=spec["dbh"])
     unit = spec["dbh_unit"]
     if unit == "circumference":
-        out["dbh_cm"] = frame[spec["dbh"]].astype(float) / np.pi
-        if circumference_unit != "cm":
-            out["dbh_cm"] = to_db_cm(out["dbh_cm"], circumference_unit)
+        out["dbh_cm"] = to_db_cm(dbh / np.pi, circumference_unit)
     else:
-        out["dbh_cm"] = to_db_cm(frame[spec["dbh"]], unit)
+        out["dbh_cm"] = to_db_cm(dbh, unit)
 
     if spec["health"] is None:
         out["health_grade"] = pd.NA
@@ -281,21 +279,9 @@ def harmonise(
         out["health_grade"] = frame[spec["health"]]
         out["health"] = harmonise_health(out["health_grade"], city)
 
-    if spec.get("geometry") and geometry_centroids is not None:
-        out["lat"] = geometry_centroids["lat"]
-        out["lon"] = geometry_centroids["lon"]
-    elif spec.get("point"):
-        point = frame[spec["point"]]
-        if isinstance(point, pd.Series) and isinstance(point.iloc[0], dict):
-            out["lat"] = point.map(lambda p: p["lat"])
-            out["lon"] = point.map(lambda p: p["lon"])
-        else:
-            out["lat"] = frame[spec["lat"]]
-            out["lon"] = frame[spec["lon"]]
-    else:
-        out["lat"] = frame[spec["lat"]]
-        out["lon"] = frame[spec["lon"]]
-
+    lat, lon = _coordinates(frame, city, spec, geometry_centroids)
+    out["lat"] = _bounded_coordinate(lat, name="lat")
+    out["lon"] = _bounded_coordinate(lon, name="lon")
     out["city"] = city
     return out
 
