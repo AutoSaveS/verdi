@@ -289,7 +289,27 @@ def harmonise(
 def completeness(frame: pd.DataFrame, columns: Optional[list] = None) -> pd.Series:
     """Share of non-null values per row over ``columns`` (default: all but id).
 
-    Used for the ``< 70 %`` completeness exclusion.
+    Used for the ``< 70 %`` completeness exclusion. Unknown columns raise
+    :class:`DataError` instead of a bare ``KeyError``.
     """
-    cols = columns if columns is not None else [c for c in frame.columns if c not in {"grid_id", "city"}]
+    if not isinstance(frame, pd.DataFrame):
+        raise DataError(
+            "expected a pandas DataFrame",
+            field="frame",
+            value=type(frame).__name__,
+        )
+    cols = (
+        list(columns)
+        if columns is not None
+        else [name for name in frame.columns if name not in {"grid_id", "city"}]
+    )
+    if not cols:
+        raise DataError("completeness requires at least one column", field="columns")
+    missing = [name for name in cols if name not in frame.columns]
+    if missing:
+        raise DataError(
+            f"frame is missing column(s): {', '.join(missing)}",
+            field="columns",
+            value=missing,
+        )
     return frame[cols].notna().mean(axis=1)

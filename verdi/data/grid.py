@@ -3,6 +3,11 @@
 Section 2.2: each study domain is covered by a regular grid
 of Delta x Delta cells (Delta = 100 m by default, ablated over
 {50, 75, 100, 150, 200} m). Cell counts are computed from the bounding box.
+
+Geometry arguments are validated before any cell index is computed: extents
+and grid spacings must be finite and positive, origins must be finite, grid
+dimensions must be positive integers and point coordinates must be finite with
+matching shapes. Invalid geometry raises :class:`verdi.errors.DataError`.
 """
 
 from __future__ import annotations
