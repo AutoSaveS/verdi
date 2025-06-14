@@ -13,12 +13,35 @@ matching shapes. Invalid geometry raises :class:`verdi.errors.DataError`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterator, Tuple
+from typing import Dict, Iterator, List, Tuple
 
 import numpy as np
 import pandas as pd
 
 from ..config import DELTA_M, STUDY_AREAS
+from ..errors import DataError
+
+
+def _positive_finite(value: object, *, name: str) -> float:
+    """Validate a finite, strictly positive real number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.number)):
+        raise DataError(f"{name} must be a real number", field=name, value=value)
+    number = float(value)
+    if not np.isfinite(number) or number <= 0:
+        raise DataError(
+            f"{name} must be finite and positive", field=name, value=value
+        )
+    return number
+
+
+def _finite_coordinate(value: object, *, name: str) -> float:
+    """Validate a finite real number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.number)):
+        raise DataError(f"{name} must be a real number", field=name, value=value)
+    number = float(value)
+    if not np.isfinite(number):
+        raise DataError(f"{name} must be finite", field=name, value=value)
+    return number
 
 
 @dataclass(frozen=True)
@@ -29,6 +52,25 @@ class Grid:
     n_x: int
     n_y: int
     delta_m: float = DELTA_M
+
+    def __post_init__(self) -> None:
+        problems: List[str] = []
+        for name in ("x_min", "y_min", "delta_m"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float, np.number)):
+                problems.append(f"{name} must be a real number, got {value!r}")
+            elif not np.isfinite(float(value)):
+                problems.append(f"{name} must be finite, got {value!r}")
+        for name in ("n_x", "n_y"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+                problems.append(f"{name} must be an integer, got {value!r}")
+            elif int(value) < 1:
+                problems.append(f"{name} must be >= 1, got {value!r}")
+        if not problems and float(self.delta_m) <= 0:
+            problems.append(f"delta_m must be positive, got {self.delta_m!r}")
+        if problems:
+            raise DataError.from_problems(problems, header="invalid grid")
 
     @property
     def n_cells(self) -> int:
