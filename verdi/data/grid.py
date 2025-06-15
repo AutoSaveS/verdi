@@ -165,11 +165,11 @@ def grid_from_extent(extent_km: Tuple[float, float], delta_m: float = DELTA_M,
     x_min = _finite_coordinate(origin_pair[0], name="origin[0]")
     y_min = _finite_coordinate(origin_pair[1], name="origin[1]")
     return Grid(
-        x_min=origin[0],
-        y_min=origin[1],
-        n_x=int(np.ceil(width_m / delta_m)),
-        n_y=int(np.ceil(height_m / delta_m)),
-        delta_m=delta_m,
+        x_min=x_min,
+        y_min=y_min,
+        n_x=int(np.ceil(width_m / spacing)),
+        n_y=int(np.ceil(height_m / spacing)),
+        delta_m=spacing,
     )
 
 
@@ -184,8 +184,21 @@ def assign_points(grid: Grid, x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     """Assign projected points to cells; points outside the grid are dropped.
 
     Returns a frame with ``grid_id``, ``ix``, ``iy`` indexed like the input.
+    ``x`` and ``y`` must be one-dimensional, of equal length and finite.
     """
-    ix, iy = grid.index_of(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+    if not isinstance(grid, Grid):
+        raise DataError(
+            "expected a Grid", field="grid", value=type(grid).__name__
+        )
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if x.shape != y.shape:
+        raise DataError(
+            "x and y must have the same shape", field="shape", value=(x.shape, y.shape)
+        )
+    if x.ndim != 1:
+        raise DataError("x and y must be one-dimensional", field="shape", value=x.shape)
+    ix, iy = grid.index_of(x, y)
     inside = (ix >= 0) & (iy >= 0)
     return pd.DataFrame(
         {"grid_id": grid.cell_id(ix[inside], iy[inside]), "ix": ix[inside], "iy": iy[inside]},
