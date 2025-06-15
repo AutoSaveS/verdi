@@ -9,12 +9,19 @@ The super-blocks tile the domain contiguously, so two blocks assigned to
 different partitions share a border: cells on either side of that border are
 one Delta apart. The split therefore separates at the *block* scale, not by a
 cell-level buffer, and no cell-level separation distance is claimed.
+
+The partitions themselves are strictly non-overlapping and
+:func:`validate_partition` enforces it: every cell carries exactly one split,
+labels come only from ``train``/``validation``/``test``, each cell inherits the
+split of its super-block, and the cross-city hold-out is drawn from training
+cells only. Any violation (a duplicated cell, a leaked split label, a hold-out
+cell outside training) raises :class:`verdi.errors.DataError`.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd

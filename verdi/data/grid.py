@@ -208,4 +208,5 @@ def assign_points(grid: Grid, x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
 
 def cell_count_summary(delta_m: float = DELTA_M) -> Dict[str, int]:
     """Total cells per city at ``delta_m`` resolution."""
-    return {city: city_grid(city, delta_m).n_cells for city in STUDY_AREAS}
+    spacing = _positive_finite(delta_m, name="delta_m")
+    return {city: city_grid(city, spacing).n_cells for city in STUDY_AREAS}
