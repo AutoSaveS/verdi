@@ -36,7 +36,11 @@ from ..config import (
     validate_seed,
     validate_split_fractions,
 )
+from ..errors import DataError
 from .grid import Grid
+
+#: Labels a cell may carry.
+SPLIT_LABELS: Tuple[str, ...] = ("train", "validation", "test")
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,8 @@ def assign_blocks(
         frame[["bx", "by"]].drop_duplicates().sort_values(["bx", "by"]).reset_index(drop=True)
     )
     blocks["block_id"] = blocks["bx"].astype(str) + "_" + blocks["by"].astype(str)
+    if blocks.empty:
+        raise DataError("grid has no super-blocks to assign", field="grid")
 
     rng = np.random.default_rng(seed)
     order = rng.permutation(len(blocks))
