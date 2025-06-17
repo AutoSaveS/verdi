@@ -96,6 +96,12 @@ def assign_blocks(
     order = rng.permutation(len(blocks))
     n_train = int(round(fractions[0] * len(blocks)))
     n_val = int(round(fractions[1] * len(blocks)))
+    if n_train < 0 or n_val < 0 or n_train + n_val > len(blocks):
+        raise DataError(
+            "split fractions assign more super-blocks than exist",
+            field="fractions",
+            value=f"train={n_train}, validation={n_val}, blocks={len(blocks)}",
+        )
 
     labels = np.array(["train"] * len(blocks), dtype=object)
     labels[order[n_train:n_train + n_val]] = "validation"
@@ -116,10 +122,24 @@ def cross_city_holdout(
     Drawn from the training blocks only, so the hold-out is not part of the
     fitted parameters. ``fraction`` is taken as a share of the training
     partition, which is the set the cells are drawn from; it must lie in
-    ``(0, 0.5]``.
+    ``(0, 0.5]``. ``cells`` must map every grid cell to exactly one split
+    label, otherwise :class:`DataError` is raised before anything is drawn.
     """
     fraction = validate_fraction(fraction, name="fraction", upper=0.5, upper_inclusive=True)
     seed = validate_seed(seed, name="seed")
+    if not isinstance(cells, pd.Series):
+        raise DataError(
+            "cells must be a Series of split labels",
+            field="cells",
+            value=type(cells).__name__,
+        )
+    if cells.index.has_duplicates:
+        raise DataError("cells contains duplicate grid_id entries", field="cells")
+    unknown = sorted(str(label) for label in set(cells.dropna().unique()) - set(SPLIT_LABELS))
+    if unknown:
+        raise DataError(
+            "cells carries unknown split labels", field="cells", value=unknown
+        )
     rng = np.random.default_rng(seed + 1)
     candidates = cells.index[cells == "train"].to_numpy()
     n = int(round(fraction * len(candidates)))
