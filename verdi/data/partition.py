@@ -143,8 +143,96 @@ def cross_city_holdout(
     rng = np.random.default_rng(seed + 1)
     candidates = cells.index[cells == "train"].to_numpy()
     n = int(round(fraction * len(candidates)))
+    if n == 0:
+        return pd.Series(False, index=cells.index, name="cross_city_holdout")
     chosen = rng.choice(candidates, size=n, replace=False)
     return pd.Series(cells.index.isin(chosen), index=cells.index, name="cross_city_holdout")
+
+
+def validate_partition(
+    blocks: pd.DataFrame,
+    cells: pd.Series,
+    holdout: Optional[pd.Series] = None,
+    block_of_cell: Optional[pd.Series] = None,
+) -> None:
+    """Raise :class:`DataError` if the partitions overlap or leak.
+
+    Checks that the block table is well formed (one row per block, labels from
+    :data:`SPLIT_LABELS`), that every cell carries exactly one known split,
+    that each cell inherits the split of its super-block (when
+    ``block_of_cell`` is given) and that no hold-out cell lies outside the
+    training partition (when ``holdout`` is given). Every problem found is
+    reported in one :class:`DataError`.
+    """
+    problems: List[str] = []
+    for column in ("block_id", "split"):
+        if column not in blocks.columns:
+            raise DataError(
+                f"blocks must have a {column!r} column",
+                field="blocks",
+                value=list(blocks.columns),
+            )
+    if blocks["block_id"].duplicated().any():
+        duplicates = blocks.loc[blocks["block_id"].duplicated(keep=False), "block_id"]
+        examples = sorted({str(value) for value in duplicates.unique()})[:5]
+        problems.append(f"super-blocks assigned more than once: {examples}")
+    unknown_blocks = sorted(
+        str(label) for label in set(blocks["split"].dropna().unique()) - set(SPLIT_LABELS)
+    )
+    if unknown_blocks:
+        problems.append(f"unknown super-block split labels: {unknown_blocks}")
+
+    if not isinstance(cells, pd.Series):
+        problems.append("cells must be a Series of split labels")
+    else:
+        if cells.index.has_duplicates:
+            duplicates = cells.index[cells.index.duplicated(keep=False)]
+            examples = sorted({str(value) for value in duplicates.unique()})[:5]
+            problems.append(f"cells assigned to more than one row: {examples}")
+        unknown_cells = sorted(
+            str(label) for label in set(cells.dropna().unique()) - set(SPLIT_LABELS)
+        )
+        if unknown_cells:
+            problems.append(f"unknown cell split labels: {unknown_cells}")
+
+        if block_of_cell is not None:
+            mapping = pd.Series(block_of_cell)
+            missing = cells.index[~cells.index.isin(mapping.index)]
+            if len(missing):
+                problems.append(
+                    f"{len(missing)} cell(s) have no super-block mapping, e.g. "
+                    f"{[str(value) for value in missing[:5]]}"
+                )
+            block_labels = blocks.set_index("block_id")["split"]
+            expected = mapping.reindex(cells.index).map(block_labels)
+            mismatched = cells.ne(expected) & expected.notna()
+            if mismatched.any():
+                examples = sorted({str(value) for value in cells[mismatched].unique()})[:5]
+                problems.append(
+                    f"{int(mismatched.sum())} cell(s) carry a split different from their "
+                    f"super-block, e.g. {examples}"
+                )
+            unassigned = expected.isna()
+            if unassigned.any():
+                problems.append(
+                    f"{int(unassigned.sum())} cell(s) belong to an unassigned super-block"
+                )
+
+        if holdout is not None:
+            flags = pd.Series(holdout)
+            if not flags.index.equals(cells.index):
+                problems.append("hold-out flags must be indexed like the cell split")
+            else:
+                leaked = flags.astype(bool) & cells.ne("train")
+                if leaked.any():
+                    examples = sorted({str(value) for value in cells[leaked].unique()})[:5]
+                    problems.append(
+                        f"{int(leaked.sum())} hold-out cell(s) fall outside the training "
+                        f"partition, e.g. {examples}"
+                    )
+
+    if problems:
+        raise DataError.from_problems(problems, header="invalid partition")
 
 
 def make_partition(
@@ -156,7 +244,8 @@ def make_partition(
     blocks = assign_blocks(grid, fractions=fractions, seed=seed)
     # Expand the block-level labels back to every grid cell, so the returned
     # series is indexed by grid_id rather than by super-block.
-    cells = superblock_index(grid).join(
+    cell_blocks = superblock_index(grid)
+    cells = cell_blocks.join(
         blocks.set_index("block_id")["split"], on="block_id"
     )["split"]
     holdout = cross_city_holdout(grid, cells, seed=seed)
