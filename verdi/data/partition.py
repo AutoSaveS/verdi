@@ -248,7 +248,13 @@ def make_partition(
     cells = cell_blocks.join(
         blocks.set_index("block_id")["split"], on="block_id"
     )["split"]
+    if cells.isna().any():
+        raise DataError(
+            f"{int(cells.isna().sum())} cell(s) have no super-block split",
+            field="cells",
+        )
     holdout = cross_city_holdout(grid, cells, seed=seed)
+    validate_partition(blocks, cells, holdout=holdout, block_of_cell=cell_blocks["block_id"])
     return PartitionResult(blocks=blocks, cells=cells, holdout=holdout, seed=seed)
 
 
@@ -257,7 +263,7 @@ def summarise(result: PartitionResult) -> Dict[str, Dict[str, float]]:
     counts = result.cells.value_counts().to_dict()
     total = float(len(result.cells))
     out: Dict[str, Dict[str, float]] = {}
-    for split in ("train", "validation", "test"):
+    for split in SPLIT_LABELS:
         n = float(counts.get(split, 0.0))
         out[split] = {"cells": n, "fraction": n / total if total else float("nan")}
     out["cross_city_holdout"] = {
