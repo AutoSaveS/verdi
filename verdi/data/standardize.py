@@ -4,15 +4,26 @@ Supplementary Section S4.5: per-city z-scores with parameters saved for inferenc
 categorical variables use learnable embeddings. Parameters are fitted on the
 training partition by default so that validation and test statistics do not
 enter the transform; ``fit_on="all"`` fits on the whole city.
+
+Inputs are checked before any statistics are computed: the requested columns
+must exist and be unique, the values must be numeric and finite (no ``NaN`` by
+default, no ``±inf`` ever) and saved parameters must carry one finite mean and
+one positive finite standard deviation per standardised column. Every rejection
+raises :class:`verdi.errors.DataError` naming the offending column.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
+
+from ..errors import DataError
+
+#: Valid split labels of the per-city partition.
+SPLIT_LABELS: Tuple[str, ...] = ("train", "validation", "test")
 
 
 @dataclass
