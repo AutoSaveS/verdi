@@ -32,12 +32,99 @@ class ZScoreParams:
     mean: pd.Series
     std: pd.Series
 
+    def validate(self) -> "ZScoreParams":
+        """Check that the parameters cover the same columns and are usable.
+
+        Raises :class:`DataError` when the two Series index different columns,
+        when a mean is not finite, or when a standard deviation is not finite
+        and strictly positive (dividing by it would produce ``inf``/``NaN``).
+        """
+        problems: List[str] = []
+        if list(self.mean.index) != list(self.std.index):
+            problems.append("mean and std must index the same columns")
+        for column in self.std.index:
+            value = self.std[column]
+            if not np.isfinite(value) or value <= 0:
+                problems.append(
+                    f"std for {column!r} must be finite and positive, got {value!r}"
+                )
+        for column in self.mean.index:
+            value = self.mean[column]
+            if not np.isfinite(value):
+                problems.append(f"mean for {column!r} must be finite, got {value!r}")
+        if problems:
+            raise DataError.from_problems(problems, header="invalid z-score parameters")
+        return self
+
     def to_frame(self) -> pd.DataFrame:
         return pd.DataFrame({"mean": self.mean, "std": self.std})
 
     @classmethod
     def from_frame(cls, frame: pd.DataFrame) -> "ZScoreParams":
-        return cls(mean=frame["mean"], std=frame["std"])
+        missing = [name for name in ("mean", "std") if name not in frame.columns]
+        if missing:
+            raise DataError(
+                "z-score parameter frame is missing column(s)",
+                field="frame",
+                value=missing,
+            )
+        mean = pd.to_numeric(frame["mean"], errors="coerce").astype(float)
+        std = pd.to_numeric(frame["std"], errors="coerce").astype(float)
+        return cls(mean=mean, std=std).validate()
+
+
+def _check_columns(frame: pd.DataFrame, columns: Sequence[str]) -> List[str]:
+    """Return the requested columns as a list, rejecting empty/duplicate/missing."""
+    if not isinstance(frame, pd.DataFrame):
+        raise DataError(
+            "expected a pandas DataFrame",
+            field="frame",
+            value=type(frame).__name__,
+        )
+    cols = [str(column) for column in columns]
+    if not cols:
+        raise DataError("at least one column is required", field="columns", value=cols)
+    duplicates = sorted({column for column in cols if cols.count(column) > 1})
+    if duplicates:
+        raise DataError(
+            "duplicate column names requested", field="columns", value=duplicates
+        )
+    missing = [column for column in cols if column not in frame.columns]
+    if missing:
+        raise DataError(
+            f"frame is missing column(s): {', '.join(missing)}",
+            field="columns",
+            value=missing,
+            problems=[f"missing column {column!r}" for column in missing],
+        )
+    return cols
+
+
+def _numeric_block(frame: pd.DataFrame, columns: Sequence[str], *,
+                   allow_nan: bool = False) -> pd.DataFrame:
+    """Extract ``columns`` as float, rejecting non-numeric/non-finite values."""
+    block = pd.DataFrame(index=frame.index)
+    problems: List[str] = []
+    for column in columns:
+        series = frame[column]
+        cleaned = series.astype(object).where(series.notna(), np.nan)
+        converted = pd.to_numeric(cleaned, errors="coerce").astype(float)
+        bad = series.notna() & converted.isna()
+        if bad.any():
+            examples = [str(value) for value in series[bad].unique()[:5]]
+            problems.append(f"column {column!r} contains non-numeric value(s): {examples}")
+            continue
+        array = converted.to_numpy(dtype=float)
+        n_inf = int(np.isinf(array).sum())
+        if n_inf:
+            problems.append(f"column {column!r} contains {n_inf} non-finite value(s)")
+        n_nan = int(np.isnan(array).sum())
+        if n_nan and not allow_nan:
+            problems.append(f"column {column!r} contains {n_nan} missing value(s)")
+        block[column] = converted
+    if problems:
+        raise DataError.from_problems(problems, header="invalid standardisation input")
+    return block
 
 
 def fit(frame: pd.DataFrame, columns: Sequence[str]) -> ZScoreParams:
@@ -45,7 +132,8 @@ def fit(frame: pd.DataFrame, columns: Sequence[str]) -> ZScoreParams:
 
     Columns with zero spread keep a standard deviation of 1 so the transform
     stays finite; the caller can spot them from ``std == 1`` combined with a
-    constant column.
+    constant column. Missing or non-finite values in the fitting data are
+    rejected, since they would produce ``NaN`` parameters.
     """
     values = frame[list(columns)].astype(float)
     std = values.std(ddof=0).replace(0.0, 1.0)
