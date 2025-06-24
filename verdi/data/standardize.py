@@ -135,15 +135,39 @@ def fit(frame: pd.DataFrame, columns: Sequence[str]) -> ZScoreParams:
     constant column. Missing or non-finite values in the fitting data are
     rejected, since they would produce ``NaN`` parameters.
     """
-    values = frame[list(columns)].astype(float)
-    std = values.std(ddof=0).replace(0.0, 1.0)
-    return ZScoreParams(mean=values.mean(), std=std)
+    cols = _check_columns(frame, columns)
+    values = _numeric_block(frame, cols, allow_nan=False)
+    if values.empty:
+        raise DataError("cannot fit z-score parameters on an empty frame", field="frame")
+    mean = values.mean()
+    std = values.std(ddof=0)
+    std = std.replace(0.0, 1.0)
+    return ZScoreParams(mean=mean, std=std).validate()
 
 
 def transform(frame: pd.DataFrame, params: ZScoreParams,
-              columns: Optional[Iterable[str]] = None) -> pd.DataFrame:
-    """Apply saved z-score parameters; returns a copy."""
+              columns: Optional[Iterable[str]] = None, *,
+              allow_nan: bool = False) -> pd.DataFrame:
+    """Apply saved z-score parameters; returns a copy.
+
+    The parameters must be valid (:meth:`ZScoreParams.validate`) and cover
+    every transformed column. Non-finite inputs are rejected unless
+    ``allow_nan=True``, in which case missing values pass through as ``NaN``.
+    """
+    params.validate()
     cols = list(columns) if columns is not None else list(params.mean.index)
+    cols = _check_columns(frame, cols)
+    uncovered = [
+        column for column in cols
+        if column not in params.mean.index or column not in params.std.index
+    ]
+    if uncovered:
+        raise DataError(
+            "z-score parameters do not cover column(s)",
+            field="columns",
+            value=uncovered,
+        )
+    values = _numeric_block(frame, cols, allow_nan=allow_nan)
     out = frame.copy()
     out[cols] = (frame[cols].astype(float) - params.mean[cols]) / params.std[cols]
     return out
