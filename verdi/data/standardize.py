@@ -169,18 +169,21 @@ def transform(frame: pd.DataFrame, params: ZScoreParams,
         )
     values = _numeric_block(frame, cols, allow_nan=allow_nan)
     out = frame.copy()
-    out[cols] = (frame[cols].astype(float) - params.mean[cols]) / params.std[cols]
+    out[cols] = (values - params.mean[cols]) / params.std[cols]
     return out
 
 
 def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
                   split: Optional[pd.Series] = None,
-                  fit_on: str = "train") -> tuple:
+                  fit_on: str = "train", *,
+                  allow_nan: bool = False) -> tuple:
     """Fit on one partition and transform the frame.
 
     ``split`` is a per-row partition label ("train", "validation", "test").
     With ``fit_on="all"`` (or no split supplied) the parameters come from
-    every row.
+    every row. An unknown ``fit_on`` label, a ``split`` whose length does not
+    match the frame, unknown split labels or an empty fitting partition all
+    raise :class:`DataError`.
     """
     if split is None or fit_on == "all":
         params = fit(frame, columns)
