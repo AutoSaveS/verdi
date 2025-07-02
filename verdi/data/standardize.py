@@ -185,11 +185,40 @@ def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
     match the frame, unknown split labels or an empty fitting partition all
     raise :class:`DataError`.
     """
+    if fit_on not in SPLIT_LABELS + ("all",):
+        raise DataError(
+            f"unknown fit_on {fit_on!r}; expected one of "
+            f"{', '.join(SPLIT_LABELS + ('all',))}",
+            field="fit_on",
+            value=fit_on,
+        )
     if split is None or fit_on == "all":
         params = fit(frame, columns)
     else:
-        mask = split == fit_on
+        labels = split if isinstance(split, pd.Series) else pd.Series(
+            np.asarray(split), index=frame.index
+        )
+        if len(labels) != len(frame):
+            raise DataError(
+                "split labels must have one entry per row",
+                field="split",
+                value=f"{len(labels)} label(s) for {len(frame)} row(s)",
+            )
+        if not labels.index.equals(frame.index):
+            labels = pd.Series(labels.to_numpy(), index=frame.index)
+        unknown = sorted(
+            str(label) for label in set(labels.dropna().unique()) - set(SPLIT_LABELS)
+        )
+        if unknown:
+            raise DataError(
+                "unknown split labels", field="split", value=unknown
+            )
+        mask = labels == fit_on
         if not mask.any():
-            raise ValueError(f"no rows in the {fit_on!r} partition to fit on")
+            raise DataError(
+                f"no rows in the {fit_on!r} partition to fit on",
+                field="split",
+                value=fit_on,
+            )
         params = fit(frame[mask], columns)
     return transform(frame, params, columns), params
