@@ -44,6 +44,60 @@ class VerdiError(Exception):
         return f"{self.message} ({details})"
 
 
+class DataError(VerdiError):
+    """A data frame, grid, census or partition violates its invariants.
+
+    Raised by the ``verdi.data`` modules when an input is missing a required
+    field, holds non-finite or non-numeric values, repeats an identifier, or
+    carries a split/coordinate that cannot be valid. Like :class:`ConfigError`
+    it records the offending ``field``, the rejected ``value`` and every
+    ``problem`` found in one validation pass.
+
+    Parameters
+    ----------
+    message:
+        Human-readable description of what went wrong and how to fix it.
+    field:
+        Name of the offending column, argument or structure.
+    value:
+        The rejected value (or a summary of the offending entries).
+    problems:
+        Every problem found in a single validation pass.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        field: Optional[str] = None,
+        value: Optional[object] = None,
+        problems: Optional[Sequence[str]] = None,
+    ) -> None:
+        context: dict = {}
+        if field is not None:
+            context["field"] = field
+        if value is not None:
+            context["value"] = value
+        super().__init__(message, context=context)
+        self.field = field
+        self.value = value
+        self.problems: Tuple[str, ...] = tuple(problems) if problems else ()
+
+    @classmethod
+    def from_problems(
+        cls,
+        problems: Iterable[str],
+        *,
+        header: str = "invalid data",
+    ) -> "DataError":
+        """Build one error from every problem found in a validation pass."""
+        items = [str(problem) for problem in problems]
+        if not items:
+            raise ValueError("from_problems requires at least one problem")
+        listing = "\n".join(f"  - {item}" for item in items)
+        return cls(f"{header}:\n{listing}", problems=items)
+
+
 class ConfigError(VerdiError):
     """A configuration value is missing, malformed or inconsistent.
 

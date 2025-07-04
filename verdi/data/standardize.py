@@ -221,4 +221,4 @@ def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
                 value=fit_on,
             )
         params = fit(frame[mask], columns)
-    return transform(frame, params, columns), params
+    return transform(frame, params, columns, allow_nan=allow_nan), params
