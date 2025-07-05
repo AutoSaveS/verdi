@@ -1,13 +1,31 @@
-"""Checks of the grid, the exclusion rules and the spatial split."""
+"""Checks of the grid, the exclusion rules, the schema guards and the spatial split."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from verdi.config import DELTA_M, SPLIT_FRACTIONS
-from verdi.data import city_grid, grid_from_extent, make_partition, summarise
-from verdi.data.partition import assign_blocks, superblock_index
-from verdi.data.standardize import fit, transform
+from verdi.config import SPLIT_FRACTIONS
+from verdi.data import (
+    Grid,
+    assign_points,
+    city_grid,
+    coerce,
+    columns,
+    completeness,
+    grid_from_extent,
+    harmonise,
+    make_partition,
+    normalise_columns,
+    read_table,
+    summarise,
+    to_db_cm,
+    validate_partition,
+    validate_table,
+    write_table,
+)
+from verdi.data.partition import assign_blocks, cross_city_holdout, superblock_index
+from verdi.data.standardize import ZScoreParams, fit, fit_transform, transform
+from verdi.errors import DataError
 
 
 def test_grid_cell_count_matches_the_extent():
