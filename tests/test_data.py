@@ -28,6 +28,8 @@ from verdi.data.standardize import ZScoreParams, fit, fit_transform, transform
 from verdi.errors import DataError
 
 
+# --- grid ------------------------------------------------------------------
+
 def test_grid_cell_count_matches_the_extent():
     grid = grid_from_extent((10.0, 5.0), delta_m=100.0)
     assert (grid.n_x, grid.n_y) == (100, 50)
@@ -38,6 +40,360 @@ def test_city_grids_are_positive():
     for city in ("nyc", "paris", "melbourne"):
         assert city_grid(city).n_cells > 0
 
+
+def test_grid_rejects_non_positive_extent():
+    with pytest.raises(DataError):
+        grid_from_extent((0.0, 5.0))
+    with pytest.raises(DataError):
+        grid_from_extent((5.0, -1.0))
+
+
+def test_grid_rejects_non_finite_extent_or_origin():
+    with pytest.raises(DataError):
+        grid_from_extent((float("nan"), 5.0))
+    with pytest.raises(DataError):
+        grid_from_extent((float("inf"), 5.0))
+    with pytest.raises(DataError):
+        grid_from_extent((1.0, 1.0), origin=(float("inf"), 0.0))
+
+
+def test_grid_rejects_non_positive_spacing():
+    with pytest.raises(DataError):
+        grid_from_extent((1.0, 1.0), delta_m=0.0)
+    with pytest.raises(DataError):
+        grid_from_extent((1.0, 1.0), delta_m=-50.0)
+
+
+def test_grid_rejects_wrong_extent_arity():
+    with pytest.raises(DataError):
+        grid_from_extent((1.0, 2.0, 3.0))
+    with pytest.raises(DataError):
+        grid_from_extent((1.0, 2.0), origin=(1.0, 2.0, 3.0))
+
+
+def test_grid_dataclass_rejects_bad_dimensions():
+    with pytest.raises(DataError):
+        Grid(x_min=0.0, y_min=0.0, n_x=0, n_y=10, delta_m=100.0)
+    with pytest.raises(DataError):
+        Grid(x_min=0.0, y_min=0.0, n_x=10, n_y=10, delta_m=-100.0)
+    with pytest.raises(DataError):
+        Grid(x_min=float("nan"), y_min=0.0, n_x=10, n_y=10, delta_m=100.0)
+
+
+def test_index_of_rejects_non_finite_coordinates():
+    grid = grid_from_extent((1.0, 1.0))
+    with pytest.raises(DataError):
+        grid.index_of(np.array([np.nan]), np.array([0.0]))
+    with pytest.raises(DataError):
+        grid.index_of(np.array([0.0]), np.array([np.inf]))
+
+
+def test_index_of_rejects_mismatched_shapes():
+    grid = grid_from_extent((1.0, 1.0))
+    with pytest.raises(DataError):
+        grid.index_of(np.array([0.0, 1.0]), np.array([0.0]))
+
+
+def test_cell_id_rejects_invalid_indices():
+    grid = grid_from_extent((1.0, 1.0))
+    with pytest.raises(DataError):
+        grid.cell_id(np.array([grid.n_x]), np.array([0]))
+    with pytest.raises(DataError):
+        grid.cell_id(np.array([-1]), np.array([0]))
+    with pytest.raises(DataError):
+        grid.cell_id(np.array([1.0]), np.array([0.0]))
+    with pytest.raises(DataError):
+        grid.cell_id(np.array([1, 2]), np.array([0]))
+
+
+def test_assign_points_drops_points_outside_the_grid():
+    grid = grid_from_extent((1.0, 1.0))
+    frame = assign_points(grid, np.array([50.0, -5.0]), np.array([50.0, 50.0]))
+    assert list(frame.index) == [0]
+    assert frame["grid_id"].iloc[0] == "00000_00000"
+    assert (frame["ix"] >= 0).all() and (frame["iy"] >= 0).all()
+
+
+def test_assign_points_rejects_mismatched_or_non_finite_points():
+    grid = grid_from_extent((1.0, 1.0))
+    with pytest.raises(DataError):
+        assign_points(grid, np.array([10.0, 20.0]), np.array([10.0]))
+    with pytest.raises(DataError):
+        assign_points(grid, np.array([np.nan]), np.array([10.0]))
+
+
+# --- output schema ---------------------------------------------------------
+
+def _table(**extra):
+    data = {
+        "grid_id": ["00000_00000", "00001_00000"],
+        "x_utm": [50.0, 150.0],
+        "y_utm": [50.0, 50.0],
+        "lon": [-73.99, -73.98],
+        "lat": [40.75, 40.76],
+        "city": ["nyc", "nyc"],
+    }
+    data.update(extra)
+    return pd.DataFrame(data)
+
+
+def test_validate_table_accepts_a_well_formed_table():
+    table = _table()
+    assert validate_table(table, required=("grid_id", "city")) is table
+
+
+def test_validate_table_rejects_missing_required_column():
+    table = _table().drop(columns=["city"])
+    with pytest.raises(DataError) as info:
+        validate_table(table, required=("grid_id", "city"))
+    assert "city" in str(info.value)
+
+
+def test_validate_table_rejects_duplicate_grid_ids():
+    table = _table(grid_id=["00000_00000", "00000_00000"])
+    with pytest.raises(DataError) as info:
+        validate_table(table)
+    assert "duplicate" in str(info.value).lower()
+
+
+def test_validate_table_rejects_non_finite_values():
+    with pytest.raises(DataError) as info:
+        validate_table(_table(ndvi_mean=[0.5, np.inf]))
+    assert "ndvi_mean" in str(info.value)
+    with pytest.raises(DataError):
+        validate_table(_table(ndvi_mean=[0.5, -np.inf]))
+    with pytest.raises(DataError):
+        validate_table(_table(x_utm=[50.0, np.inf]))
+
+
+def test_validate_table_rejects_non_numeric_values():
+    with pytest.raises(DataError) as info:
+        validate_table(_table(ndvi_mean=[0.5, "high"]))
+    assert "ndvi_mean" in str(info.value)
+
+
+def test_validate_table_rejects_missing_values_when_required():
+    table = _table(ndvi_mean=[0.5, np.nan])
+    validate_table(table)  # sparse columns are allowed by default
+    with pytest.raises(DataError):
+        validate_table(table, finite=("ndvi_mean",))
+    with pytest.raises(DataError):
+        validate_table(table, allow_nan=False)
+
+
+def test_validate_table_rejects_coordinates_outside_wgs84():
+    with pytest.raises(DataError) as info:
+        validate_table(_table(lat=[40.75, 95.0]))
+    assert "lat" in str(info.value)
+    with pytest.raises(DataError):
+        validate_table(_table(lon=[-73.99, -190.0]))
+
+
+def test_validate_table_rejects_duplicate_column_labels():
+    table = pd.DataFrame([[1, 2]], columns=["grid_id", "grid_id"])
+    with pytest.raises(DataError):
+        validate_table(table)
+
+
+def test_normalise_columns_maps_aliases_case_and_whitespace():
+    frame = pd.DataFrame({" Grid ID ": ["a"], "Longitude": [1.0], "latitude": [2.0]})
+    out = normalise_columns(frame)
+    assert list(out.columns) == ["grid_id", "lon", "lat"]
+
+
+def test_normalise_columns_rejects_collisions():
+    frame = pd.DataFrame({"grid_id": ["a"], "id": ["b"]})
+    with pytest.raises(DataError):
+        normalise_columns(frame)
+
+
+def test_normalise_columns_rejects_duplicate_source_labels():
+    frame = pd.DataFrame([[1, 2]], columns=["a", "a"])
+    with pytest.raises(DataError):
+        normalise_columns(frame)
+
+
+def test_coerce_fills_declared_columns_with_types():
+    out = coerce(_table(R_C=[0.5, np.nan]))
+    assert list(out.columns) == columns()
+    assert out["R_C_available"].tolist() == [True, False]
+    assert out["R_A_available"].tolist() == [False, False]
+    assert out["R_B_available"].tolist() == [False, False]
+    assert out["cross_city_holdout"].dtype == bool
+    assert out["ndvi_mean"].isna().all()
+    assert out["ndvi_mean"].dtype == float
+    assert out["partition"].isna().all()
+
+
+def test_coerce_accepts_aliased_column_names():
+    frame = _table().rename(columns={"grid_id": " Grid ID ", "lon": "Longitude"})
+    out = coerce(frame)
+    assert out["grid_id"].tolist() == ["00000_00000", "00001_00000"]
+    assert out["lon"].tolist() == pytest.approx([-73.99, -73.98])
+
+
+def test_coerce_normalises_flag_spellings():
+    out = coerce(_table(cross_city_holdout=["yes", "false"]))
+    assert out["cross_city_holdout"].tolist() == [True, False]
+    with pytest.raises(DataError):
+        coerce(_table(cross_city_holdout=["maybe", "false"]))
+
+
+def test_coerce_rejects_non_numeric_declared_column():
+    with pytest.raises(DataError):
+        coerce(_table(ndvi_mean=["high", 0.4]))
+
+
+def test_write_and_read_table_round_trip_csv(tmp_path):
+    table = coerce(_table(R_A=[0.1, 0.2]))
+    path = tmp_path / "city.csv"
+    written = write_table(table, str(path), prefer_parquet=False)
+    assert written == str(path)
+    back = read_table(written)
+    assert list(back.columns)[:5] == ["grid_id", "x_utm", "y_utm", "lon", "lat"]
+    assert len(back) == len(table)
+
+
+def test_write_table_rejects_invalid_table_and_empty_path(tmp_path):
+    with pytest.raises(DataError):
+        write_table(_table(grid_id=["a", "a"]), str(tmp_path / "x.csv"), prefer_parquet=False)
+    with pytest.raises(DataError):
+        write_table(_table(), "")
+
+
+def test_read_table_rejects_unknown_format(tmp_path):
+    with pytest.raises(DataError):
+        read_table(str(tmp_path / "city.xlsx"))
+
+
+# --- standardisation -------------------------------------------------------
+
+def test_z_score_fit_on_train_partition():
+    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0], "b": [10.0, 20.0, 30.0, 40.0]})
+    split = pd.Series(["train", "train", "test", "test"])
+
+    out, params = fit_transform(frame, ["a"], split=split, fit_on="train")
+    assert params.mean["a"] == pytest.approx(1.5)
+    # The training rows are standardised; the test rows are shifted by the
+    # same parameters, so only the training subset has mean 0 and unit spread.
+    assert out.loc[split == "train", "a"].mean() == pytest.approx(0.0, abs=1e-9)
+    assert out.loc[split == "train", "a"].std(ddof=0) == pytest.approx(1.0)
+    assert out["a"].iloc[2] > out["a"].iloc[0]
+
+
+def test_transform_is_reversible_in_shape():
+    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
+    params = fit(frame, ["a"])
+    out = transform(frame, params)
+    assert out.shape == frame.shape
+    assert out["a"].std(ddof=0) == pytest.approx(1.0)
+
+
+def test_fit_rejects_non_finite_values():
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": [1.0, np.nan]}), ["a"])
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": [1.0, np.inf]}), ["a"])
+
+
+def test_fit_rejects_non_numeric_values():
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": [1.0, "high"]}), ["a"])
+
+
+def test_fit_rejects_missing_duplicate_and_empty_requests():
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": [1.0]}), ["b"])
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": [1.0, 2.0]}), ["a", "a"])
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": [1.0, 2.0]}), [])
+    with pytest.raises(DataError):
+        fit(pd.DataFrame({"a": []}), ["a"])
+
+
+def test_fit_gives_constant_columns_unit_std():
+    frame = pd.DataFrame({"a": [2.0, 2.0, 2.0]})
+    params = fit(frame, ["a"])
+    assert params.std["a"] == 1.0
+    out = transform(frame, params)
+    assert np.isfinite(out["a"]).all()
+    assert (out["a"] == 0.0).all()
+
+
+def test_transform_rejects_non_finite_input_unless_opted_in():
+    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
+    params = fit(frame, ["a"])
+    with pytest.raises(DataError):
+        transform(pd.DataFrame({"a": [1.0, np.nan, 3.0]}), params)
+    with pytest.raises(DataError):
+        transform(pd.DataFrame({"a": [1.0, np.inf, 3.0]}), params, allow_nan=True)
+    out = transform(pd.DataFrame({"a": [1.0, np.nan, 3.0]}), params, allow_nan=True)
+    assert np.isnan(out["a"].iloc[1])
+    assert np.isfinite(out["a"].iloc[0])
+
+
+def test_transform_rejects_uncovered_columns():
+    params = fit(pd.DataFrame({"a": [1.0, 2.0]}), ["a"])
+    with pytest.raises(DataError):
+        transform(pd.DataFrame({"b": [1.0, 2.0]}), params, columns=["b"])
+    with pytest.raises(DataError):
+        transform(pd.DataFrame({"a": [1.0, 2.0]}), params, columns=["a", "zzz"])
+
+
+def test_zscore_params_reject_non_positive_or_non_finite_std():
+    with pytest.raises(DataError):
+        ZScoreParams(mean=pd.Series({"a": 0.0}), std=pd.Series({"a": 0.0})).validate()
+    with pytest.raises(DataError):
+        ZScoreParams(mean=pd.Series({"a": 0.0}), std=pd.Series({"a": -1.0})).validate()
+    with pytest.raises(DataError):
+        ZScoreParams(mean=pd.Series({"a": 0.0}), std=pd.Series({"a": np.nan})).validate()
+    with pytest.raises(DataError):
+        ZScoreParams(
+            mean=pd.Series({"a": 0.0, "b": 0.0}), std=pd.Series({"a": 1.0})
+        ).validate()
+
+
+def test_zscore_params_round_trip_through_frame():
+    params = fit(pd.DataFrame({"a": [1.0, 2.0, 3.0]}), ["a"])
+    restored = ZScoreParams.from_frame(params.to_frame())
+    assert restored.mean["a"] == pytest.approx(params.mean["a"])
+    assert restored.std["a"] == pytest.approx(params.std["a"])
+    with pytest.raises(DataError):
+        ZScoreParams.from_frame(pd.DataFrame({"mean": [0.0]}))
+
+
+def test_fit_transform_rejects_bad_split_arguments():
+    frame = pd.DataFrame({"a": [1.0, 2.0]})
+    with pytest.raises(DataError):
+        fit_transform(frame, ["a"], split=pd.Series(["train", "test"]), fit_on="training")
+    with pytest.raises(DataError):
+        fit_transform(frame, ["a"], split=pd.Series(["train"]))
+    with pytest.raises(DataError):
+        fit_transform(pd.DataFrame({"a": [1.0, 2.0, 3.0]}), ["a"],
+                      split=pd.Series(["train", "test"]))
+    with pytest.raises(DataError):
+        fit_transform(frame, ["a"], split=pd.Series(["train", "holdout"]))
+    with pytest.raises(DataError):
+        fit_transform(frame, ["a"], split=pd.Series(["test", "test"]), fit_on="train")
+
+
+def test_fit_transform_all_uses_every_row():
+    frame = pd.DataFrame({"a": [0.0, 0.0, 3.0]})
+    split = pd.Series(["train", "train", "test"])
+    _, params = fit_transform(frame, ["a"], split=split, fit_on="all")
+    assert params.mean["a"] == pytest.approx(1.0)
+
+
+def test_fit_transform_ignores_validation_and_test_statistics():
+    frame = pd.DataFrame({"a": [0.0, 2.0, 1000.0, 1000.0]})
+    split = pd.Series(["train", "train", "validation", "test"])
+    _, params = fit_transform(frame, ["a"], split=split, fit_on="train")
+    assert params.mean["a"] == pytest.approx(1.0)
+    assert params.std["a"] == pytest.approx(1.0)
+
+
+# --- spatial partition -----------------------------------------------------
 
 def test_split_is_disjoint_and_covers_the_grid():
     grid = grid_from_extent((5.0, 5.0), delta_m=100.0)
