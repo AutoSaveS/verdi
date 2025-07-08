@@ -438,13 +438,7 @@ def test_holdout_is_a_tenth_of_the_training_partition():
 
 
 def test_partitions_separate_at_the_block_scale():
-    """Separation is at the super-block scale, which is what the tiling allows.
-
-    Adjacent super-blocks in different partitions share a border, so a
-    cell-level clearance is not achievable and is not claimed. The property
-    that does hold, and that this checks, is that every super-block is wholly
-    inside one partition.
-    """
+    """Separation is at the super-block scale, which is what the tiling allows."""
     grid = grid_from_extent((5.0, 5.0), delta_m=100.0)
     result = make_partition(grid)
     blocks = superblock_index(grid)
@@ -459,10 +453,13 @@ def test_partition_is_deterministic():
     assert first.equals(second)
 
 
-def test_z_score_fit_on_train_partition():
-    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0], "b": [10.0, 20.0, 30.0, 40.0]})
-    split = pd.Series(["train", "train", "test", "test"])
-    from verdi.data.standardize import fit_transform
+def test_made_partition_passes_validation():
+    grid = grid_from_extent((5.0, 5.0), delta_m=100.0)
+    result = make_partition(grid)
+    blocks_of_cell = superblock_index(grid)["block_id"]
+    validate_partition(
+        result.blocks, result.cells, holdout=result.holdout, block_of_cell=blocks_of_cell
+    )
 
     out, params = fit_transform(frame, ["a"], split=split, fit_on="train")
     assert params.mean["a"] == pytest.approx(1.5)
