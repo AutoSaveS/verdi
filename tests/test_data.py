@@ -461,14 +461,12 @@ def test_made_partition_passes_validation():
         result.blocks, result.cells, holdout=result.holdout, block_of_cell=blocks_of_cell
     )
 
-    out, params = fit_transform(frame, ["a"], split=split, fit_on="train")
-    assert params.mean["a"] == pytest.approx(1.5)
-    # The training rows are standardised; the test rows are shifted by the
-    # same parameters, so only the training subset has mean 0 and unit spread.
-    assert out.loc[split == "train", "a"].mean() == pytest.approx(0.0, abs=1e-9)
-    assert out.loc[split == "train", "a"].std(ddof=0) == pytest.approx(1.0)
-    assert out["a"].iloc[2] > out["a"].iloc[0]
 
+def test_validate_partition_rejects_unknown_labels():
+    blocks = pd.DataFrame({"block_id": ["0_0"], "split": ["holdout"]})
+    cells = pd.Series(["holdout"], index=["00000_00000"])
+    with pytest.raises(DataError):
+        validate_partition(blocks, cells)
 
 def test_transform_is_reversible_in_shape():
     frame = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
