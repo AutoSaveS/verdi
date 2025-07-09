@@ -9,6 +9,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `DataError` in `verdi/errors.py`: the error raised by the `verdi.data`
+  modules. It records the offending `field`, the rejected `value` and every
+  `problem` found in one validation pass, and `DataError.from_problems`
+  aggregates a multi-issue report just like `ConfigError`.
+- Schema guards in `verdi/data/schema.py`: `normalise_columns` canonicalises
+  column names (whitespace, case, documented aliases, rejecting collisions),
+  `validate_table` rejects missing required columns, duplicated `grid_id`
+  values, non-numeric or non-finite entries and `lon`/`lat` outside their WGS84
+  ranges, and `coerce` normalises names, fills the declared columns with typed
+  defaults, recomputes the availability flags and validates the result.
+  `write_table` validates before writing, and `read_table` canonicalises names
+  and rejects unsupported extensions instead of guessing at a format.
+- Boundary checks across the data layer: `verdi/data/grid.py` validates grid
+  extents, spacings, origins, dimensions, cell indices and point coordinates
+  (finite, positive where required, matching shapes); `verdi/data/census.py`
+  rejects unknown cities, missing source fields, non-numeric/infinite/negative
+  DBH values and out-of-range coordinates, and requires `geometry_centroids`
+  for the Melbourne GeoJSON records; `verdi/data/standardize.py` rejects
+  missing/non-numeric/non-finite inputs, uncovered columns, non-positive
+  standard deviations and malformed `split`/`fit_on` arguments.
+- `validate_partition` in `verdi/data/partition.py`: enforces non-overlapping
+  partitions by checking that blocks are assigned once with known split labels,
+  that every cell carries exactly one known split inherited from its
+  super-block, and that hold-out cells come from the training partition only.
+  `make_partition` runs it on every generated split, and `cross_city_holdout`
+  validates the cell labels before drawing anything.
+- Regression tests in `tests/test_data.py` for the grid guards, schema
+  normalisation/validation/coercion, CSV round-trip, z-score parameter guards,
+  partition overlap detection and census harmonisation errors.
+
+### Changed
+
+- `verdi/data/schema.py`, `standardize.py`, `grid.py`, `census.py` and
+  `partition.py` now raise `DataError` with the offending column or argument
+  named instead of surfacing bare `KeyError`/`ValueError`/`ZeroDivisionError`
+  or silently producing `NaN`/`inf` values.
+- `verdi/data/__init__.py` re-exports the new public helpers: `coerce`,
+  `normalise_columns`, `read_table`, `validate_table`, `write_table`, `fit`,
+  `transform`, `to_db_cm`, `completeness` and `validate_partition`.
+- `verdi/data/grid.py` `cell_id` returns a string array even when no cell is
+  selected, so empty point sets stay well typed.
+
 - `verdi/errors.py` with the shared `VerdiError` base class and the
   `ConfigError` raised by configuration validation. `ConfigError` records the
   offending `field`, the rejected `value` and every `problem` found in one

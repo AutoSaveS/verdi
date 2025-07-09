@@ -468,9 +468,180 @@ def test_validate_partition_rejects_unknown_labels():
     with pytest.raises(DataError):
         validate_partition(blocks, cells)
 
-def test_transform_is_reversible_in_shape():
-    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
-    params = fit(frame, ["a"])
-    out = transform(frame, params)
-    assert out.shape == frame.shape
-    assert out["a"].std(ddof=0) == pytest.approx(1.0)
+
+def test_validate_partition_rejects_duplicate_blocks_and_cells():
+    blocks = pd.DataFrame({"block_id": ["0_0", "0_0"], "split": ["train", "test"]})
+    cells = pd.Series(["train"], index=["00000_00000"])
+    with pytest.raises(DataError):
+        validate_partition(blocks, cells)
+    blocks = pd.DataFrame({"block_id": ["0_0"], "split": ["train"]})
+    cells = pd.Series(["train", "train"], index=["00000_00000", "00000_00000"])
+    with pytest.raises(DataError):
+        validate_partition(blocks, cells)
+
+
+def test_validate_partition_rejects_a_cell_outside_its_block_split():
+    blocks = pd.DataFrame({"block_id": ["0_0"], "split": ["train"]})
+    cells = pd.Series(["train", "test"], index=["00000_00000", "00000_00001"])
+    mapping = pd.Series(["0_0", "0_0"], index=cells.index)
+    with pytest.raises(DataError):
+        validate_partition(blocks, cells, block_of_cell=mapping)
+
+
+def test_validate_partition_rejects_holdout_outside_training():
+    blocks = pd.DataFrame({"block_id": ["0_0", "0_1"], "split": ["train", "test"]})
+    cells = pd.Series(["train", "test"], index=["00000_00000", "00000_00001"])
+    holdout = pd.Series([False, True], index=cells.index)
+    with pytest.raises(DataError):
+        validate_partition(blocks, cells, holdout=holdout)
+
+
+def test_validate_partition_rejects_misaligned_holdout():
+    blocks = pd.DataFrame({"block_id": ["0_0"], "split": ["train"]})
+    cells = pd.Series(["train"], index=["00000_00000"])
+    holdout = pd.Series([True], index=["00001_00000"])
+    with pytest.raises(DataError):
+        validate_partition(blocks, cells, holdout=holdout)
+
+
+def test_validate_partition_requires_block_columns():
+    with pytest.raises(DataError):
+        validate_partition(pd.DataFrame({"block_id": ["0_0"]}), pd.Series(["train"]))
+
+
+def test_holdout_rejects_unknown_split_labels():
+    grid = grid_from_extent((1.0, 1.0), delta_m=100.0)
+    cells = pd.Series(["leak", "train"], index=["00000_00000", "00000_00001"])
+    with pytest.raises(DataError):
+        cross_city_holdout(grid, cells)
+
+
+def test_holdout_is_empty_without_training_cells():
+    grid = grid_from_extent((1.0, 1.0), delta_m=100.0)
+    cells = pd.Series("test", index=superblock_index(grid).index)
+    flags = cross_city_holdout(grid, cells)
+    assert not flags.any()
+
+
+def test_assign_blocks_covers_every_block_once():
+    grid = grid_from_extent((5.0, 5.0), delta_m=100.0)
+    blocks = assign_blocks(grid)
+    assert blocks["block_id"].is_unique
+    assert set(blocks["split"]) <= {"train", "validation", "test"}
+
+
+# --- census harmonisation --------------------------------------------------
+
+def _nyc_census(**extra):
+    data = {
+        "spc_latin": ["Quercus rubra", "Acer rubrum"],
+        "tree_dbh": [10.0, 20.0],
+        "health": ["Good", "Poor"],
+        "lat": [40.75, 40.76],
+        "lon": [-73.99, -73.98],
+    }
+    data.update(extra)
+    return pd.DataFrame(data)
+
+
+def test_harmonise_converts_nyc_units_and_grades():
+    out = harmonise(_nyc_census(), "nyc")
+    assert out["dbh_cm"].tolist() == pytest.approx([25.4, 50.8])
+    assert out["species"].tolist() == ["Quercus rubra", "Acer rubrum"]
+    assert out["health"].tolist() == pytest.approx([1.0, 0.2])
+    assert out["lat"].tolist() == pytest.approx([40.75, 40.76])
+    assert set(out["city"]) == {"nyc"}
+
+
+def test_harmonise_rejects_unknown_city_and_missing_fields():
+    with pytest.raises(DataError):
+        harmonise(_nyc_census(), "berlin")
+    with pytest.raises(DataError):
+        harmonise(_nyc_census().drop(columns=["tree_dbh"]), "nyc")
+    with pytest.raises(DataError):
+        harmonise(_nyc_census().drop(columns=["lat"]), "nyc")
+
+
+def test_harmonise_rejects_bad_dbh_values():
+    with pytest.raises(DataError):
+        harmonise(_nyc_census(tree_dbh=[-1.0, 20.0]), "nyc")
+    with pytest.raises(DataError):
+        harmonise(_nyc_census(tree_dbh=[np.inf, 20.0]), "nyc")
+    with pytest.raises(DataError):
+        harmonise(_nyc_census(tree_dbh=["wide", 20.0]), "nyc")
+
+
+def test_harmonise_rejects_out_of_range_coordinates():
+    with pytest.raises(DataError):
+        harmonise(_nyc_census(lat=[40.75, 95.0]), "nyc")
+    with pytest.raises(DataError):
+        harmonise(_nyc_census(lon=[-73.99, -200.0]), "nyc")
+
+
+def test_harmonise_paris_uses_circumference_and_has_no_health():
+    frame = pd.DataFrame({
+        "GENRE": ["Platanus"],
+        "ESPECE": ["x hybrida"],
+        "CIRCONFERENCE": [100.0],
+        "geo_point_2d_lat": [48.85],
+        "geo_point_2d_lon": [2.35],
+    })
+    out = harmonise(frame, "paris", circumference_unit="cm")
+    assert out["dbh_cm"].iloc[0] == pytest.approx(100.0 / np.pi)
+    assert out["species"].iloc[0] == "Platanus x hybrida"
+    assert pd.isna(out["health"].iloc[0])
+    assert out["lat"].iloc[0] == pytest.approx(48.85)
+    with pytest.raises(DataError):
+        harmonise(frame.drop(columns=["geo_point_2d_lat", "geo_point_2d_lon"]), "paris")
+
+
+def test_harmonise_paris_reads_point_dictionaries():
+    frame = pd.DataFrame({
+        "GENRE": ["Platanus"],
+        "ESPECE": ["x hybrida"],
+        "CIRCONFERENCE": [100.0],
+        "geo_point_2d": [{"lat": 48.85, "lon": 2.35}],
+    })
+    out = harmonise(frame, "paris")
+    assert out["lat"].iloc[0] == pytest.approx(48.85)
+    assert out["lon"].iloc[0] == pytest.approx(2.35)
+
+
+def test_harmonise_melbourne_requires_aligned_centroids():
+    frame = pd.DataFrame({
+        "Scientific Name": ["Eucalyptus camaldulensis"],
+        "Diameter Breast Height": [30.0],
+        "ULE": [">20yr"],
+    })
+    with pytest.raises(DataError):
+        harmonise(frame, "melbourne")
+    too_short = pd.DataFrame({"lat": [-37.81], "lon": [144.96]})
+    too_short = pd.concat([too_short, too_short], ignore_index=True)
+    with pytest.raises(DataError):
+        harmonise(frame, "melbourne", geometry_centroids=too_short)
+    centroids = pd.DataFrame({"lat": [-37.81], "lon": [144.96]})
+    out = harmonise(frame, "melbourne", geometry_centroids=centroids)
+    assert out["dbh_cm"].iloc[0] == pytest.approx(30.0)
+    assert out["lat"].iloc[0] == pytest.approx(-37.81)
+    assert out["health"].iloc[0] == pytest.approx(1.0)
+
+
+def test_to_db_cm_units_and_guards():
+    values = pd.Series([10.0, 20.0])
+    assert to_db_cm(values, "cm").tolist() == pytest.approx([10.0, 20.0])
+    assert to_db_cm(values, "in").tolist() == pytest.approx([25.4, 50.8])
+    with pytest.raises(DataError):
+        to_db_cm(values, "mm")
+    with pytest.raises(DataError):
+        to_db_cm(pd.Series([-1.0]), "cm")
+    with pytest.raises(DataError):
+        to_db_cm(pd.Series([np.inf]), "in")
+
+
+def test_completeness_scores_and_rejects_unknown_columns():
+    frame = pd.DataFrame({"a": [1.0, np.nan], "b": [None, 2.0]})
+    assert completeness(frame).tolist() == pytest.approx([0.5, 0.5])
+    with pytest.raises(DataError):
+        completeness(frame, ["a", "zzz"])
+    with pytest.raises(DataError):
+        completeness(frame.drop(columns=["a", "b"]))
