@@ -57,7 +57,7 @@ flowchart LR
 | Path | Purpose |
 |---|---|
 | `verdi/config.py` | All parameters, their defaults, the typed `Config` and its validation |
-| `verdi/errors.py` | Shared `VerdiError` and `ConfigError` types |
+| `verdi/errors.py` | Shared `VerdiError`, `ConfigError` and `DataError` types |
 | `verdi/labels/` | `R*_A`, `R*_B`, `R*_C` and the label-fusion strategies |
 | `verdi/data/` | Census harmonisation, grid construction, exclusion rules, z-scores, spatial partitioning, output schema |
 | `verdi/model/` | Stages 1–3 and their losses |
@@ -100,6 +100,34 @@ The scripts find the package from the repository root. `build_labels.py`
 simulates the city, so its output exercises the plumbing and the label
 formulas; replace the synthetic inputs with the provider data listed in
 [docs/data_sources.md](docs/data_sources.md) to build the real tables.
+
+## Data schemas and validation
+
+`verdi/data/` validates its inputs before computing anything and reports every
+problem it finds in one `DataError` (see `verdi/errors.py`), naming the
+offending column or argument:
+
+| Function | Checks |
+|---|---|
+| `schema.normalise_columns` | Whitespace, case and documented aliases (`id` → `grid_id`, `Longitude` → `lon`, …); rejects two columns that normalise to the same name |
+| `schema.validate_table` | Missing required columns, duplicated `grid_id`, non-numeric or non-finite values, missing values in finite-required columns, `lon`/`lat` outside their WGS84 ranges |
+| `schema.coerce` | Canonical names, every declared column present with the right dtype, availability flags recomputed from the labels, then `validate_table` |
+| `grid.grid_from_extent`, `Grid` | Finite positive extents and spacings, finite origin, positive integer grid dimensions, in-bounds cell indices, finite point coordinates with matching shapes |
+| `census.harmonise` | Unknown city, missing source fields, non-numeric/infinite/negative DBH, out-of-range coordinates, aligned `geometry_centroids` |
+| `standardize.fit`/`transform`/`fit_transform` | Missing/duplicate columns, non-numeric or non-finite values, positive finite standard deviations, known `fit_on` and split labels, a non-empty training partition |
+| `partition.validate_partition` | Non-overlapping partitions: one split per cell and per super-block, known split labels only, hold-out cells drawn from training |
+
+```python
+from verdi.data import coerce, validate_table, write_table
+from verdi.errors import DataError
+
+table = coerce(raw)                      # canonical names, typed columns, flags
+validate_table(table, finite=("ndvi_mean",))   # optional stricter pass
+try:
+    write_table(table, "outputs/nyc.parquet")
+except DataError as error:
+    print(error.field, error.problems)
+```
 
 ## Configuration
 
