@@ -2,9 +2,11 @@
 
 All errors raised by the package derive from :class:`VerdiError`, so calling
 code can catch one base class. :class:`ConfigError` is the error produced by
-``verdi.config`` when a setting is missing, malformed or inconsistent; it
-records the offending field and value so a failure points at the fix instead
-of surfacing later in the data or model code.
+``verdi.config`` when a setting is missing, malformed or inconsistent;
+:class:`DataError` is raised by the data layer and :class:`LabelError` by the
+proxy-label builders and their fusion strategies. Each records the offending
+field, the rejected value and every problem found in a validation pass, so a
+failure points at the fix instead of surfacing later in the model code.
 """
 
 from __future__ import annotations
@@ -90,6 +92,62 @@ class DataError(VerdiError):
         *,
         header: str = "invalid data",
     ) -> "DataError":
+        """Build one error from every problem found in a validation pass."""
+        items = [str(problem) for problem in problems]
+        if not items:
+            raise ValueError("from_problems requires at least one problem")
+        listing = "\n".join(f"  - {item}" for item in items)
+        return cls(f"{header}:\n{listing}", problems=items)
+
+
+class LabelError(VerdiError, ValueError):
+    """A proxy label, its weights or its fusion arguments break the contract.
+
+    Raised by ``verdi.labels`` when a label value falls outside ``[0, 1]``, a
+    per-cell label series repeats a grid cell, label weights are missing,
+    unknown, non-finite, negative or sum to zero, or when a fusion is asked
+    for arguments that conflict with the chosen strategy.
+
+    ``LabelError`` also derives from :class:`ValueError`, so callers that guard
+    the label formulas with ``except ValueError`` keep working while the
+    message now names the label, the cell and the offending value.
+
+    Attributes
+    ----------
+    label:
+        Name of the offending label or argument, e.g. ``"R_A"`` or ``"weights"``.
+        ``None`` when the error spans several labels at once.
+    value:
+        The rejected value, when one can be attributed to a single label.
+    problems:
+        Every problem found in a single validation pass.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        label: Optional[str] = None,
+        value: Optional[object] = None,
+        problems: Optional[Sequence[str]] = None,
+    ) -> None:
+        context: dict = {}
+        if label is not None:
+            context["label"] = label
+        if value is not None:
+            context["value"] = value
+        super().__init__(message, context=context)
+        self.label = label
+        self.value = value
+        self.problems: Tuple[str, ...] = tuple(problems) if problems else ()
+
+    @classmethod
+    def from_problems(
+        cls,
+        problems: Iterable[str],
+        *,
+        header: str = "invalid label inputs",
+    ) -> "LabelError":
         """Build one error from every problem found in a validation pass."""
         items = [str(problem) for problem in problems]
         if not items:
