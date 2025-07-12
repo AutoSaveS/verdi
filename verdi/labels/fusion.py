@@ -95,14 +95,29 @@ def _check_aligned(frame: pd.DataFrame, labels: pd.DataFrame, *, what: str) -> N
 
 
 def available_matrix(labels: pd.DataFrame, columns: Sequence[str] = LABELS) -> np.ndarray:
-    """Boolean availability matrix, one column per label."""
-    return labels[list(columns)].notna().to_numpy()
+    """Boolean availability matrix, one column per label, in ``columns`` order.
+
+    An empty frame yields a ``(0, len(columns))`` matrix so masks stay
+    shape-consistent with non-empty batches.
+    """
+    resolved = resolve_columns(labels, columns)
+    if labels.empty:
+        return np.zeros((0, len(resolved)), dtype=bool)
+    values = validate_labels(labels, resolved)
+    return values[list(resolved)].notna().to_numpy(dtype=bool)
 
 
 def combine_equal(labels: pd.DataFrame, columns: Sequence[str] = LABELS) -> pd.Series:
-    """Equal-weight mean over the labels that are available for the cell."""
-    values = labels[list(columns)]
-    return values.mean(axis=1, skipna=True)
+    """Equal-weight mean over the labels that are available for the cell.
+
+    A cell with no available label returns ``NaN``; an empty frame returns an
+    empty float series.
+    """
+    resolved = resolve_columns(labels, columns)
+    if labels.empty:
+        return _empty_result(labels.index)
+    values = validate_labels(labels, resolved)
+    return values.mean(axis=1, skipna=True).astype(float)
 
 
 def combine_availability_weighted(
@@ -114,6 +129,8 @@ def combine_availability_weighted(
     multiplied by a per-label data-quality score ``q_k`` in [0, 1].
 
     ``w_k`` proportional to ``q_k`` is strategy S4 of Supplementary Table S11.
+    A missing or zero quality score removes a label for that cell; if no label
+    of positive weight remains, the cell is ``NaN``.
     """
     values = labels[list(columns)]
     weights = values.notna().astype(float)
