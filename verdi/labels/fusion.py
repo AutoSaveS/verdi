@@ -11,16 +11,87 @@ Two sets of strategies are implemented:
   indicator weights, and a multi-head variant sharing the generator.
 
 ``R*_C`` alone is the primary configuration.
+
+Every strategy here obeys the label contract of :mod:`verdi.labels.contract`:
+the labels are per-cell numbers in ``[0, 1]`` on one grid-cell index, ``NaN``
+means "unavailable" and is excluded rather than imputed, and the weights of a
+cell are renormalised over the labels that cell actually has. A violation -
+a value outside the range, a missing, unknown, negative or all-zero weight
+vector, a repeated cell, a misaligned frame or an argument that conflicts with
+the chosen strategy - raises :class:`verdi.errors.LabelError` naming the
+offending label and cells. :func:`fuse` is the single entry point that
+dispatches on a strategy name.
 """
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-LABELS = ("R_A", "R_B", "R_C")
+from ..errors import LabelError
+from .contract import (
+    LABEL_BOUNDS,
+    LABELS,
+    WEIGHT_SUM_TOL,
+    normalise_weights,
+    resolve_columns,
+    validate_labels,
+    validate_weights,
+)
+
+#: Names of the Supplementary Section S4.4 strategies, for scripts and documentation.
+STRATEGIES = ("R_C_only", "equal_available", "availability_weighted", "multi_head")
+
+#: Every strategy :func:`fuse` accepts: the combinations above plus the fixed
+#: weighted fusion S1 of Supplementary Table S11.
+FUSE_STRATEGIES = (
+    "R_C_only",
+    "equal_available",
+    "availability_weighted",
+    "fixed_weights",
+    "multi_head",
+)
+
+#: The extra argument each strategy consumes, keyed by strategy name. Passing
+#: an argument of another strategy is rejected as a conflict.
+STRATEGY_ARGUMENTS: Dict[str, str] = {
+    "fixed_weights": "weights",
+    "availability_weighted": "quality",
+    "multi_head": "alpha",
+}
+
+
+def _empty_result(index: pd.Index) -> pd.Series:
+    """The fused label of a frame with no cells: empty, float, correctly indexed."""
+    return pd.Series(np.nan, index=index, dtype=float)
+
+
+def _check_aligned(frame: pd.DataFrame, labels: pd.DataFrame, *, what: str) -> None:
+    """Require ``frame`` to be a DataFrame on the same cells as ``labels``."""
+    if not isinstance(frame, pd.DataFrame):
+        raise LabelError(
+            f"{what} must be a pandas DataFrame indexed like labels, got "
+            f"{type(frame).__name__}",
+            label=what,
+        )
+    if frame.index.has_duplicates:
+        repeated = list(dict.fromkeys(frame.index[frame.index.duplicated()]))[:5]
+        raise LabelError(
+            f"{what} repeats grid cells {repeated}; a cell must carry exactly one row",
+            label=what,
+            problems=[f"{what} repeated cells: {repeated}"],
+        )
+    if not frame.index.equals(labels.index):
+        raise LabelError(
+            f"{what} is indexed differently from labels "
+            f"({len(frame)} vs {len(labels)} cells); align both frames on grid_id "
+            "before fusing so a row is never matched to the wrong cell",
+            label=what,
+            problems=[f"labels cells: {len(labels)}", f"{what} cells: {len(frame)}"],
+        )
 
 
 def available_matrix(labels: pd.DataFrame, columns: Sequence[str] = LABELS) -> np.ndarray:
