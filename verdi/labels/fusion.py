@@ -132,13 +132,74 @@ def combine_availability_weighted(
     A missing or zero quality score removes a label for that cell; if no label
     of positive weight remains, the cell is ``NaN``.
     """
-    values = labels[list(columns)]
+    resolved = resolve_columns(labels, columns)
+    if labels.empty:
+        return _empty_result(labels.index)
+    values = validate_labels(labels, resolved)
     weights = values.notna().astype(float)
     if quality is not None:
-        weights = weights * quality[list(columns)].fillna(0.0)
+        scores = _validate_quality(quality, labels, resolved)
+        weights = weights.mul(scores[list(resolved)].fillna(0.0), axis=1)
     numerator = (values.fillna(0.0) * weights).sum(axis=1)
     denominator = weights.sum(axis=1)
-    return (numerator / denominator.replace(0.0, np.nan)).astype(float)
+    fused = numerator / denominator.replace(0.0, np.nan)
+    return fused.clip(*LABEL_BOUNDS).astype(float)
+
+
+def _validate_quality(
+    quality: pd.DataFrame,
+    labels: pd.DataFrame,
+    columns: Sequence[str],
+) -> pd.DataFrame:
+    """Check the per-label data-quality scores ``q_k`` used by strategy S4."""
+    try:
+        _check_aligned(quality, labels, what="quality")
+        return validate_labels(quality, columns)
+    except LabelError as error:
+        raise LabelError(
+            f"quality scores must be numeric fractions in [0, 1] on the label cells: "
+            f"{error.message}",
+            label="quality",
+            problems=list(error.problems) or [error.message],
+        ) from error
+
+
+def weighted_fusion(
+    labels: pd.DataFrame,
+    weights: Mapping[str, float],
+    columns: Sequence[str] = LABELS,
+    *,
+    require_unit_sum: bool = False,
+    tol: float = WEIGHT_SUM_TOL,
+) -> pd.Series:
+    """Deterministic weighted mean of the labels available for each cell.
+
+        R* = sum_k w_k R*_k / sum_k w_k        (k over the available labels)
+
+    The weights are validated and their summation order is fixed by
+    ``columns``, so the result does not depend on the iteration order of
+    ``weights`` nor on the scale the caller used: ``{"R_A": 1, "R_B": 1,
+    "R_C": 2}`` and ``{"R_A": 0.25, "R_B": 0.25, "R_C": 0.5}`` fuse to the
+    same label. A label that is ``NaN`` for a cell, or whose weight is zero,
+    leaves both sums and the remaining weights are renormalised over that
+    cell; a cell with no available label of positive weight returns ``NaN``.
+
+    ``require_unit_sum=True`` additionally rejects a weight vector that does
+    not already sum to one, which is the form Supplementary Table S11 strategy
+    S1 is written in. The default accepts any non-negative finite vector with
+    a positive total and renormalises it.
+    """
+    resolved = resolve_columns(labels, columns)
+    validated = validate_weights(weights, resolved, require_unit_sum=require_unit_sum, tol=tol)
+    if labels.empty:
+        return _empty_result(labels.index)
+    values = validate_labels(labels, resolved)
+    weights_series = pd.Series(validated, dtype=float).reindex(list(resolved))
+    usable = values.notna() & (weights_series > 0.0)
+    numerator = values.fillna(0.0).mul(weights_series, axis=1).sum(axis=1)
+    denominator = usable.mul(weights_series, axis=1).sum(axis=1)
+    fused = numerator / denominator.replace(0.0, np.nan)
+    return fused.clip(*LABEL_BOUNDS).astype(float)
 
 
 def combine_fixed_weights(
