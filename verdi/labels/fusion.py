@@ -206,14 +206,37 @@ def combine_fixed_weights(
     labels: pd.DataFrame,
     weights: Dict[str, float],
     columns: Sequence[str] = LABELS,
+    *,
+    require_unit_sum: bool = False,
+    tol: float = WEIGHT_SUM_TOL,
 ) -> pd.Series:
     """S1: R* = sum_k w_k R*_k, with the weights supplied by the caller.
 
     ``weights`` is a mapping over label names, for example
     ``{"R_A": 0.3, "R_B": 0.3, "R_C": 0.4}``. Weight selection by grid search
-    is left to the caller.
+    is left to the caller; every candidate vector is validated by
+    :func:`weighted_fusion`, so a negative, non-finite or all-zero candidate
+    raises :class:`LabelError` instead of producing an empty target.
     """
-    missing = set(columns) - set(weights)
+    return weighted_fusion(
+        labels, weights, columns, require_unit_sum=require_unit_sum, tol=tol
+    )
+
+
+def _validate_logits(
+    alpha: pd.DataFrame,
+    labels: pd.DataFrame,
+    columns: Sequence[str],
+    available: np.ndarray,
+) -> np.ndarray:
+    """Check the per-cell logits of strategy S3 and return them as floats."""
+    if not isinstance(alpha, pd.DataFrame):
+        raise LabelError(
+            "alpha must be a pandas DataFrame of per-cell logits indexed like "
+            f"labels, got {type(alpha).__name__}",
+            label="alpha",
+        )
+    missing = [c for c in columns if c not in alpha.columns]
     if missing:
         raise KeyError(f"weights are missing for {sorted(missing)}")
     values = labels[list(columns)]
