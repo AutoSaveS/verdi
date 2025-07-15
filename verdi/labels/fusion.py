@@ -238,13 +238,39 @@ def _validate_logits(
         )
     missing = [c for c in columns if c not in alpha.columns]
     if missing:
-        raise KeyError(f"weights are missing for {sorted(missing)}")
-    values = labels[list(columns)]
-    weights_series = pd.Series({k: float(weights[k]) for k in columns})
-    available = values.notna()
-    weighted = (values.fillna(0.0) * weights_series).sum(axis=1)
-    total = (available * weights_series).sum(axis=1)
-    return (weighted / total.replace(0.0, np.nan)).astype(float)
+        raise LabelError(
+            f"alpha is missing the logit columns {missing}; available columns are "
+            f"{list(alpha.columns)}",
+            label="alpha",
+            problems=[f"missing logit columns: {missing}"],
+        )
+    _check_aligned(alpha, labels, what="alpha")
+    problems = []
+    for column in columns:
+        raw = alpha[column]
+        if not pd.api.types.is_numeric_dtype(raw) or pd.api.types.is_bool_dtype(raw):
+            problems.append(f"alpha[{column!r}] must be numeric, got dtype {raw.dtype}")
+    if problems:
+        raise LabelError.from_problems(problems, header="alpha logits are not numeric")
+
+    logits = alpha[list(columns)].to_numpy(dtype=float)
+    # A logit for an unavailable label is ignored, so any value it holds is
+    # harmless; a logit for an available label must be finite, because a NaN
+    # there would silently reweight the cell.
+    poisoned = available & ~np.isfinite(logits)
+    if poisoned.any():
+        rows, cols = np.where(poisoned)
+        shown = ", ".join(
+            f"{labels.index[i]}/{columns[j]}={logits[i, j]}"
+            for i, j in list(zip(rows, cols))[:5]
+        )
+        raise LabelError(
+            f"alpha has {int(poisoned.sum())} non-finite logit(s) for labels that are "
+            f"available: {shown}; fill them or mark the label unavailable",
+            label="alpha",
+            problems=[f"{int(poisoned.sum())} non-finite logits on available labels"],
+        )
+    return logits
 
 
 def combine_learnable_weights(
@@ -259,6 +285,10 @@ def combine_learnable_weights(
     taken, so the weights are renormalised over the available labels and a
     missing logit never propagates a NaN into the combined score. Cells with
     no available label return NaN.
+
+    A logit that is non-finite for a label the cell *does* have raises
+    :class:`LabelError`: it cannot be masked away and would otherwise turn the
+    whole cell into ``NaN``.
     """
     available = labels[list(columns)].notna()
     logits = alpha[list(columns)].to_numpy(dtype=float)
