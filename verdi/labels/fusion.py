@@ -290,15 +290,18 @@ def combine_learnable_weights(
     :class:`LabelError`: it cannot be masked away and would otherwise turn the
     whole cell into ``NaN``.
     """
-    available = labels[list(columns)].notna()
-    logits = alpha[list(columns)].to_numpy(dtype=float)
-    # A missing label must not enter the softmax: its logit can be NaN, which
-    # would poison the row maximum, and leaving it in would let an unavailable
-    # label take weight away from the ones that are present.
-    logits = np.where(available.to_numpy(), logits, -np.inf)
-    row_max = np.max(logits, axis=1, keepdims=True)
+    resolved = resolve_columns(labels, columns)
+    if labels.empty:
+        return _empty_result(labels.index)
+    values = validate_labels(labels, resolved)
+    available = values.notna().to_numpy(dtype=bool)
+    logits = _validate_logits(alpha, labels, resolved, available)
+    # A missing label must not enter the softmax: leaving it in would let an
+    # unavailable label take weight away from the ones that are present.
+    masked = np.where(available, logits, -np.inf)
+    row_max = np.max(masked, axis=1, keepdims=True)
     row_max = np.where(np.isfinite(row_max), row_max, 0.0)
-    exp = np.exp(logits - row_max)
+    exp = np.exp(masked - row_max)
     total = exp.sum(axis=1, keepdims=True)
     weights = np.divide(exp, total, out=np.zeros_like(exp), where=total > 0)
     weights = pd.DataFrame(weights, index=labels.index, columns=list(columns))
