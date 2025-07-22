@@ -304,10 +304,102 @@ def combine_learnable_weights(
     exp = np.exp(masked - row_max)
     total = exp.sum(axis=1, keepdims=True)
     weights = np.divide(exp, total, out=np.zeros_like(exp), where=total > 0)
-    weights = pd.DataFrame(weights, index=labels.index, columns=list(columns))
-    values = labels[list(columns)].fillna(0.0)
-    return (values * weights).sum(axis=1, skipna=False).astype(float)
+    weight_frame = pd.DataFrame(weights, index=labels.index, columns=list(resolved))
+    fused = (values.fillna(0.0) * weight_frame).sum(axis=1)
+    # A cell where every label is unavailable has no softmax mass at all and
+    # must stay unavailable rather than collapse to 0.0.
+    fused = fused.where(total.ravel() > 0.0, np.nan)
+    return fused.clip(*LABEL_BOUNDS).astype(float)
 
 
-#: Names of the Supplementary Section S4.4 strategies, for scripts and documentation.
-STRATEGIES = ("R_C_only", "equal_available", "availability_weighted", "multi_head")
+def fuse(
+    labels: pd.DataFrame,
+    strategy: str = "availability_weighted",
+    *,
+    columns: Sequence[str] = LABELS,
+    weights: Optional[Mapping[str, float]] = None,
+    quality: Optional[pd.DataFrame] = None,
+    alpha: Optional[pd.DataFrame] = None,
+    require_unit_sum: bool = False,
+    tol: float = WEIGHT_SUM_TOL,
+) -> pd.Series:
+    """Fuse the proxy labels with the named strategy.
+
+    ``strategy`` is one of :data:`FUSE_STRATEGIES`:
+
+    * ``"R_C_only"`` - the primary configuration: ``R*_C`` as it stands;
+    * ``"equal_available"`` - equal weights over the available labels;
+    * ``"availability_weighted"`` - indicator weights, optionally multiplied
+      by the per-label ``quality`` scores (strategy S4);
+    * ``"fixed_weights"`` - the caller's ``weights`` (strategy S1), validated
+      and normalised by :func:`weighted_fusion`;
+    * ``"multi_head"`` - softmax over the per-cell logits ``alpha`` (S3).
+
+    An unknown strategy, an argument the strategy does not use, or a missing
+    argument it does need raises :class:`LabelError` listing what was expected.
+    """
+    if strategy not in FUSE_STRATEGIES:
+        raise LabelError(
+            f"unknown fusion strategy {strategy!r}; choose one of {list(FUSE_STRATEGIES)}",
+            label="strategy",
+            value=strategy,
+            problems=[f"unknown strategy: {strategy!r}"],
+        )
+    supplied = {"weights": weights, "quality": quality, "alpha": alpha}
+    used = STRATEGY_ARGUMENTS.get(strategy)
+    conflicting = sorted(
+        name for name, value in supplied.items() if value is not None and name != used
+    )
+    if conflicting:
+        raise LabelError(
+            f"strategy {strategy!r} does not use {conflicting}; it combines the "
+            "labels as they stand, so drop those arguments or switch strategy",
+            label="strategy",
+            value=strategy,
+            problems=[f"unused arguments for {strategy!r}: {conflicting}"],
+        )
+
+    if strategy == "R_C_only":
+        resolved = resolve_columns(labels, columns)
+        if "R_C" not in resolved:
+            raise LabelError(
+                "'R_C_only' needs the R_C column to be among the fused labels "
+                f"{list(resolved)}",
+                label="R_C",
+            )
+        if labels.empty:
+            return _empty_result(labels.index)
+        return validate_labels(labels, ("R_C",))["R_C"].astype(float)
+    if strategy == "equal_available":
+        return combine_equal(labels, columns)
+    if strategy == "availability_weighted":
+        return combine_availability_weighted(labels, quality=quality, columns=columns)
+    if strategy == "multi_head":
+        if alpha is None:
+            raise LabelError(
+                "strategy 'multi_head' needs the per-cell logits alpha=DataFrame(...)",
+                label="alpha",
+            )
+        return combine_learnable_weights(labels, alpha, columns)
+    if weights is None:
+        raise LabelError(
+            "strategy 'fixed_weights' needs weights={'R_A': ..., 'R_B': ..., 'R_C': ...}",
+            label="weights",
+        )
+    return weighted_fusion(
+        labels, weights, columns, require_unit_sum=require_unit_sum, tol=tol
+    )
+
+
+def normalised_weight_vector(
+    weights: Mapping[str, float],
+    columns: Sequence[str] = LABELS,
+) -> Tuple[float, ...]:
+    """The validated, unit-sum weights of ``columns``, in ``columns`` order.
+
+    Exposed so a caller (a grid search over strategy S1, for example) can
+    validate and record the weight vector it is about to fuse with.
+    """
+    resolved = tuple(columns)
+    validated = normalise_weights(weights, resolved)
+    return tuple(validated[column] for column in resolved)
