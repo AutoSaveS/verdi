@@ -10,11 +10,17 @@ harmonised census health grade, ``n`` the within-species NDVI percentile and
 
 with multi-species grids averaged by canopy area. Rank, percentile and
 eligibility settings are documented on the functions below.
+
+The builder obeys the label contract of :mod:`verdi.labels.contract`: the
+result is a float ``R_A`` series in ``[0, 1]`` indexed by ``grid_id``, cells
+without an eligible tree are ``NaN``, and a malformed input (missing columns,
+unmapped health grades, non-numeric measurements, negative canopy area) raises
+:class:`verdi.errors.LabelError` naming what to fix.
 """
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
