@@ -26,9 +26,17 @@ import numpy as np
 import pandas as pd
 
 from ..config import HEALTH_GRADES, R_A_MIN_SPECIES_N, R_A_WEIGHTS
+from ..errors import LabelError
+from .contract import ensure_label_series
 
 #: Columns expected in the per-tree frame.
 REQUIRED_COLUMNS = ("grid_id", "species", "health_grade", "ndvi", "dbh_cm")
+
+#: Columns the composite is computed from and their required dtypes.
+NUMERIC_COLUMNS = ("ndvi", "dbh_cm")
+
+#: Name of the label series this module builds.
+LABEL_NAME = "R_A"
 
 
 def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
