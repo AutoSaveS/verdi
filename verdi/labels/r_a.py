@@ -56,9 +56,16 @@ def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
         )
     mapping: Dict[str, float] = HEALTH_GRADES[city]
     if not mapping:
-        raise ValueError(
+        raise LabelError(
             f"no census health field is harmonised for {city!r}; R*_A is "
-            "unavailable for this city (Supplementary Section S4.3)"
+            "unavailable for this city (Supplementary Section S4.3)",
+            label=LABEL_NAME,
+            value=city,
+        )
+    if not isinstance(grades, pd.Series):
+        raise LabelError(
+            f"health grades must be a pandas Series, got {type(grades).__name__}",
+            label=LABEL_NAME,
         )
     unknown = set(grades.dropna().unique()) - set(mapping)
     if unknown:
