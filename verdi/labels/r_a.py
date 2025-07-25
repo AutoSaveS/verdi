@@ -43,8 +43,17 @@ def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
     """Map census health classes to [0, 1] using the field mapping (Supplementary Table S7).
 
     Paris has no census health field, so ``R*_A`` is unavailable there and no
-    substitute weights are used.
+    substitute weights are used. An unknown city, a city with an empty mapping
+    or a grade with no harmonised value raises :class:`LabelError`; the message
+    names the grades that still need an entry in ``HEALTH_GRADES``.
     """
+    if city not in HEALTH_GRADES:
+        raise LabelError(
+            f"no health-grade mapping is defined for city {city!r}; known cities "
+            f"are {sorted(HEALTH_GRADES)}",
+            label=LABEL_NAME,
+            value=city,
+        )
     mapping: Dict[str, float] = HEALTH_GRADES[city]
     if not mapping:
         raise ValueError(
