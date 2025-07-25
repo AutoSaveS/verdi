@@ -67,11 +67,13 @@ def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
             f"health grades must be a pandas Series, got {type(grades).__name__}",
             label=LABEL_NAME,
         )
-    unknown = set(grades.dropna().unique()) - set(mapping)
+    unknown = sorted(set(grades.dropna().unique()) - set(mapping))
     if unknown:
-        raise KeyError(
-            f"health grades {sorted(unknown)} have no harmonised value for "
-            f"{city!r}; add them to HEALTH_GRADES"
+        raise LabelError(
+            f"health grades {unknown} have no harmonised value for "
+            f"{city!r}; add them to HEALTH_GRADES",
+            label=LABEL_NAME,
+            problems=[f"unmapped grades for {city!r}: {unknown}"],
         )
     return grades.map(mapping)
 
