@@ -75,7 +75,7 @@ def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
             label=LABEL_NAME,
             problems=[f"unmapped grades for {city!r}: {unknown}"],
         )
-    return grades.map(mapping)
+    return grades.map(mapping).astype(float)
 
 
 def within_species_percentile(values: pd.Series) -> pd.Series:
@@ -85,6 +85,31 @@ def within_species_percentile(values: pd.Series) -> pd.Series:
     spans 1/n .. 1.
     """
     return values.rank(pct=True, method="average")
+
+
+def _check_tree_columns(trees: pd.DataFrame) -> None:
+    """Require the per-tree columns and numeric measurements of R*_A."""
+    if not isinstance(trees, pd.DataFrame):
+        raise LabelError(
+            f"the per-tree frame must be a pandas DataFrame, got {type(trees).__name__}",
+            label=LABEL_NAME,
+        )
+    missing = [c for c in REQUIRED_COLUMNS if c not in trees.columns]
+    if missing:
+        raise LabelError(
+            f"per-tree frame is missing {missing}; R*_A needs {list(REQUIRED_COLUMNS)}",
+            label=LABEL_NAME,
+            problems=[f"missing columns: {missing}"],
+        )
+    problems: List[str] = []
+    for column in NUMERIC_COLUMNS:
+        raw = trees[column]
+        if not pd.api.types.is_numeric_dtype(raw) or pd.api.types.is_bool_dtype(raw):
+            problems.append(f"{column} must be numeric, got dtype {raw.dtype}")
+    if problems:
+        raise LabelError.from_problems(
+            problems, header="R*_A needs numeric tree measurements"
+        )
 
 
 def tree_composite(trees: pd.DataFrame, city: str) -> pd.DataFrame:
