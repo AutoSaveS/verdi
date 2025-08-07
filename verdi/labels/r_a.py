@@ -116,11 +116,19 @@ def tree_composite(trees: pd.DataFrame, city: str) -> pd.DataFrame:
     """Add ``health``, ``n_pct``, ``d_pct`` and ``P_i`` to a per-tree frame.
 
     Only species with at least ``R_A_MIN_SPECIES_N`` individuals are scored;
-    trees of smaller species are kept but marked ``eligible=False``.
+    trees of smaller species are kept but marked ``eligible=False``. An empty
+    frame comes back with the four columns added but no rows, so a city
+    without census trees yields no cell rather than an error.
     """
-    missing = [c for c in REQUIRED_COLUMNS if c not in trees.columns]
-    if missing:
-        raise KeyError(f"per-tree frame is missing {missing}")
+    _check_tree_columns(trees)
+    if trees.empty:
+        out = trees.copy()
+        out["health"] = pd.Series(index=out.index, dtype=float)
+        out["eligible"] = pd.Series(index=out.index, dtype=bool)
+        out["n_pct"] = pd.Series(index=out.index, dtype=float)
+        out["d_pct"] = pd.Series(index=out.index, dtype=float)
+        out["P_i"] = pd.Series(index=out.index, dtype=float)
+        return out
 
     out = trees.copy()
     out["health"] = harmonise_health(out["health_grade"], city)
