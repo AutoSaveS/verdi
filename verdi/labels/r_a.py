@@ -143,9 +143,9 @@ def tree_composite(trees: pd.DataFrame, city: str) -> pd.DataFrame:
         out["P_i"] = np.nan
         return out
 
-    grouped = scored.groupby("species")
-    out.loc[scored.index, "n_pct"] = grouped["ndvi"].transform(within_species_percentile)
-    out.loc[scored.index, "d_pct"] = grouped["dbh_cm"].transform(within_species_percentile)
+    group = scored.groupby("species")
+    out.loc[scored.index, "n_pct"] = group["ndvi"].transform(within_species_percentile)
+    out.loc[scored.index, "d_pct"] = group["dbh_cm"].transform(within_species_percentile)
     out["P_i"] = (
         R_A_WEIGHTS["health"] * out["health"]
         + R_A_WEIGHTS["ndvi_pct"] * out["n_pct"]
@@ -164,6 +164,27 @@ def _weighted_mean(values: pd.Series, weights: pd.Series) -> float:
     if w.isna().any() or float(w.sum()) <= 0.0:
         return float(v.mean())
     return float(np.average(v, weights=w))
+
+
+def _check_canopy_area(frame: pd.DataFrame, column: str) -> None:
+    """Reject a canopy-area column that cannot weight a mean."""
+    areas = frame[column]
+    if not pd.api.types.is_numeric_dtype(areas) or pd.api.types.is_bool_dtype(areas):
+        raise LabelError(
+            f"canopy area column {column!r} must be numeric, got dtype {areas.dtype}",
+            label=LABEL_NAME,
+            value=column,
+        )
+    negative = areas[areas.notna() & (areas < 0.0)]
+    if not negative.empty:
+        shown = ", ".join(f"{idx}={val:g}" for idx, val in list(negative.items())[:5])
+        raise LabelError(
+            f"canopy area column {column!r} has {len(negative)} negative value(s): "
+            f"{shown}; areas are areas, so weight them by a non-negative number",
+            label=LABEL_NAME,
+            value=column,
+            problems=[f"negative canopy areas: {len(negative)}"],
+        )
 
 
 def grid_r_a(
