@@ -200,10 +200,16 @@ def grid_r_a(
     eligible tree return NaN.
 
     ``N_s`` is the number of scored cells and the rank is ascending (higher
-    composite condition ranks higher).
+    composite condition ranks higher). When ``canopy_area_col`` names a column
+    of the frame the cell means are weighted by it, and negative or
+    non-numeric areas raise :class:`LabelError`; when the column is absent (or
+    ``None``) the plain mean is used, which the returned series makes visible
+    as unweighted cell values.
     """
     scored = tree_composite(trees, city)
     area_col = canopy_area_col if canopy_area_col in scored.columns else None
+    if area_col is not None:
+        _check_canopy_area(scored, area_col)
 
     def _weights(frame: pd.DataFrame) -> pd.Series:
         if area_col is None:
