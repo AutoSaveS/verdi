@@ -10,11 +10,17 @@ from cloud-filtered Sentinel-2 pre/post pairs within 14 days:
 Cells without a qualifying event or without a valid image pair are NaN.
 
 The temperature aggregation, percentile base period, window anchor, cloud
-filter and multi-event combination are arguments with stated defaults.
+filter and multi-event combination are arguments with stated defaults. The
+builder obeys the label contract of :mod:`verdi.labels.contract`: the result
+is a float ``R_B`` series in ``[0, 1]`` indexed by ``grid_id``, and a
+malformed argument (a percentile outside ``(0, 100)``, a non-positive
+retention floor, an unknown ``case``, a repeated cell or a pair belonging to a
+cell outside ``grid_ids``) raises :class:`verdi.errors.LabelError`.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
