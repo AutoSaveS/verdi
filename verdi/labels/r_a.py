@@ -234,6 +234,6 @@ def grid_r_a(
 
     n_s = int(cell_mean.notna().sum())
     if n_s == 0:
-        return cell_mean.astype(float)
+        return ensure_label_series(cell_mean.astype(float), name=LABEL_NAME)
     ranks = cell_mean.rank(method="average", ascending=True, na_option="keep")
-    return (ranks / n_s).astype(float)
+    return ensure_label_series((ranks / n_s).astype(float), name=LABEL_NAME)
