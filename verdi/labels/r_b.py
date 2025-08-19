@@ -35,6 +35,14 @@ from ..config import (
     R_B_NDVI_FLOOR,
     R_B_NDVI_WINDOW_DAYS,
 )
+from ..errors import LabelError
+from .contract import ensure_label_series
+
+#: Name of the label series this module builds.
+LABEL_NAME = "R_B"
+
+#: Accepted values of the multi-event combination rule.
+CASES = ("mean", "last")
 
 
 def daily_tmax(temperature: pd.Series, hours_per_day: int = 24) -> pd.Series:
@@ -43,6 +51,11 @@ def daily_tmax(temperature: pd.Series, hours_per_day: int = 24) -> pd.Series:
     Intended for ERA5-Land ``2m_temperature`` (t2m, K); the aggregation is a
     calendar-day maximum and assumes one entry per hour.
     """
+    if not isinstance(temperature, pd.Series):
+        raise LabelError(
+            f"temperature must be a pandas Series, got {type(temperature).__name__}",
+            label=LABEL_NAME,
+        )
     if not isinstance(temperature.index, pd.DatetimeIndex):
         raise TypeError("temperature series must have a DatetimeIndex")
     return temperature.resample("1D").max().dropna()
