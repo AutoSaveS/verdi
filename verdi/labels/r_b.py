@@ -58,7 +58,12 @@ def daily_tmax(temperature: pd.Series, hours_per_day: int = 24) -> pd.Series:
         )
     if not isinstance(temperature.index, pd.DatetimeIndex):
         raise TypeError("temperature series must have a DatetimeIndex")
-    return temperature.resample("1D").max().dropna()
+    if not pd.api.types.is_numeric_dtype(temperature) or pd.api.types.is_bool_dtype(temperature):
+        raise LabelError(
+            f"temperature must be numeric, got dtype {temperature.dtype}",
+            label=LABEL_NAME,
+        )
+    return temperature.astype(float).resample("1D").max().dropna()
 
 
 def detect_heat_events(
@@ -69,7 +74,9 @@ def detect_heat_events(
     """Return runs of >= ``min_days`` consecutive days above ``percentile``.
 
     The percentile is taken over the series passed in: pass a summer-window
-    series for a summer percentile, or the full year for an annual one.
+    series for a summer percentile, or the full year for an annual one. A
+    percentile outside ``(0, 100)`` or a ``min_days`` below one is rejected,
+    because either one would make the event definition vacuous.
     """
     if tmax.empty:
         return []
