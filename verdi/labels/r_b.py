@@ -78,9 +78,24 @@ def detect_heat_events(
     percentile outside ``(0, 100)`` or a ``min_days`` below one is rejected,
     because either one would make the event definition vacuous.
     """
+    if not math.isfinite(float(percentile)) or not 0.0 < float(percentile) < 100.0:
+        raise LabelError(
+            f"percentile must lie strictly between 0 and 100, got {percentile!r}",
+            label=LABEL_NAME,
+            value=percentile,
+        )
+    if isinstance(min_days, bool) or not isinstance(min_days, (int, np.integer)) or min_days < 1:
+        raise LabelError(
+            f"min_days must be an integer >= 1 (a heat event cannot last "
+            f"{min_days!r} days), got {min_days!r}",
+            label=LABEL_NAME,
+            value=min_days,
+        )
     if tmax.empty:
         return []
     threshold = float(np.nanpercentile(tmax.to_numpy(dtype=float), percentile))
+    if not math.isfinite(threshold):
+        return []
     above = (tmax > threshold).to_numpy()
     days = tmax.index
 
