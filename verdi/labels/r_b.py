@@ -117,8 +117,17 @@ def retention(ndvi_pre: float, ndvi_post: float, floor: float = R_B_NDVI_FLOOR) 
     """Supplementary Eq. S17, clipped to [0, 1].
 
     The absolute value in the numerator means a greening response also
-    lowers the value.
+    lowers the value. A missing or non-finite NDVI on either side returns
+    ``NaN`` (the pair carries no retention information); a non-positive
+    ``floor`` raises :class:`LabelError` because it would divide by zero for a
+    near-zero pre-event NDVI.
     """
+    if not math.isfinite(float(floor)) or float(floor) <= 0.0:
+        raise LabelError(
+            f"the retention denominator floor must be a finite number > 0, got {floor!r}",
+            label=LABEL_NAME,
+            value=floor,
+        )
     if not np.isfinite(ndvi_pre) or not np.isfinite(ndvi_post):
         return float("nan")
     raw = 1.0 - abs(ndvi_post - ndvi_pre) / max(ndvi_pre, floor)
