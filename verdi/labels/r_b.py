@@ -130,13 +130,21 @@ def retention(ndvi_pre: float, ndvi_post: float, floor: float = R_B_NDVI_FLOOR) 
         )
     if not np.isfinite(ndvi_pre) or not np.isfinite(ndvi_post):
         return float("nan")
-    raw = 1.0 - abs(ndvi_post - ndvi_pre) / max(ndvi_pre, floor)
+    raw = 1.0 - abs(float(ndvi_post) - float(ndvi_pre)) / max(float(ndvi_pre), float(floor))
     return float(np.clip(raw, *R_B_CLIP))
 
 
 @dataclass(frozen=True)
 class NdviPair:
-    """A pre/post Sentinel-2 pair associated with a heat event."""
+    """A pre/post Sentinel-2 pair associated with a heat event.
+
+    ``days_before`` and ``days_after`` measure the distance of the two images
+    from the event; a pair that falls outside the window or carries too much
+    cloud is filtered by :func:`valid_pair` rather than rejected at
+    construction, so a caller can pass a full candidate list. A blank cell
+    identifier or a negative cloud percentage, which is never a usable pair,
+    raises :class:`LabelError` right away.
+    """
     grid_id: str
     event_start: pd.Timestamp
     days_before: int
