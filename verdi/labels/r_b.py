@@ -153,10 +153,44 @@ class NdviPair:
     ndvi_post: float
     cloud_pct: float = 0.0
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.grid_id, str) or not self.grid_id.strip():
+            raise LabelError(
+                f"a pair must name the grid cell it belongs to, got {self.grid_id!r}",
+                label=LABEL_NAME,
+                value=self.grid_id,
+            )
+        if not math.isfinite(float(self.cloud_pct)) or float(self.cloud_pct) < 0.0:
+            raise LabelError(
+                f"cloud_pct of cell {self.grid_id!r} must be a finite percentage >= 0, "
+                f"got {self.cloud_pct!r}",
+                label=LABEL_NAME,
+                value=self.cloud_pct,
+            )
 
-def valid_pair(pair: NdviPair, window_days: int = R_B_NDVI_WINDOW_DAYS,
-               cloud_max_pct: float = R_B_CLOUD_MAX_PCT) -> bool:
-    """A pair is usable when it is within the window and cloud-free enough."""
+
+def valid_pair(
+    pair: NdviPair,
+    window_days: int = R_B_NDVI_WINDOW_DAYS,
+    cloud_max_pct: float = R_B_CLOUD_MAX_PCT,
+) -> bool:
+    """A pair is usable when it is within the window and cloud-free enough.
+
+    The window and cloud ceiling are validated so a negative window or a
+    negative ceiling fails loudly instead of silently discarding every pair.
+    """
+    if isinstance(window_days, bool) or not isinstance(window_days, (int, np.integer)) or window_days < 0:
+        raise LabelError(
+            f"window_days must be an integer >= 0, got {window_days!r}",
+            label=LABEL_NAME,
+            value=window_days,
+        )
+    if not math.isfinite(float(cloud_max_pct)) or float(cloud_max_pct) < 0.0:
+        raise LabelError(
+            f"cloud_max_pct must be a finite percentage >= 0, got {cloud_max_pct!r}",
+            label=LABEL_NAME,
+            value=cloud_max_pct,
+        )
     return (
         pair.cloud_pct < cloud_max_pct
         and 0 <= pair.days_before <= window_days
