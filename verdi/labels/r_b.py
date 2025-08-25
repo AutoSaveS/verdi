@@ -208,7 +208,38 @@ def grid_r_b(
     When a cell has several qualifying events, ``case="mean"`` averages the
     per-event retentions, ``"last"`` keeps the most recent event. Cells with
     no usable pair are NaN.
+
+    ``case`` is checked before any pair is read, so a misspelled combination
+    rule fails even when no pair is usable. When ``grid_ids`` is supplied, a
+    pair for a cell outside it raises :class:`LabelError` instead of being
+    dropped silently, and a repeated cell in ``grid_ids`` is rejected too.
     """
+    if case not in CASES:
+        raise LabelError(
+            f"case must be one of {list(CASES)}, got {case!r}",
+            label=LABEL_NAME,
+            value=case,
+        )
+    if grid_ids is not None:
+        index = pd.Index(list(grid_ids), name="grid_id")
+        if index.has_duplicates:
+            repeated = list(dict.fromkeys(index[index.duplicated()]))[:5]
+            raise LabelError(
+                f"grid_ids repeats the cells {repeated}; a cell carries one R*_B value",
+                label=LABEL_NAME,
+                problems=[f"repeated cells: {repeated}"],
+            )
+        stray = sorted({pair.grid_id for pair in pairs} - set(index))[:5]
+        if stray:
+            raise LabelError(
+                f"pairs reference cells {stray} that are not in grid_ids; add them "
+                "to grid_ids instead of losing those labels",
+                label=LABEL_NAME,
+                problems=[f"cells outside grid_ids: {stray}"],
+            )
+    else:
+        index = pd.Index(sorted({pair.grid_id for pair in pairs}), name="grid_id")
+
     rows = []
     for pair in pairs:
         if not valid_pair(pair):
