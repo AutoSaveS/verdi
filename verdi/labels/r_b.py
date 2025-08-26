@@ -257,12 +257,10 @@ def grid_r_b(
 
     if case == "mean":
         out = frame.groupby("grid_id")["R_B"].mean()
-    elif case == "last":
+    else:
         out = (
             frame.sort_values("event_start")
             .groupby("grid_id")["R_B"]
             .last()
         )
-    else:
-        raise ValueError("case must be 'mean' or 'last'")
-    return out.reindex(index).astype(float)
+    return ensure_label_series(out.reindex(index).astype(float), name=LABEL_NAME)
