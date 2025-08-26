@@ -252,12 +252,8 @@ def grid_r_b(
             }
         )
     frame = pd.DataFrame(rows, columns=["grid_id", "event_start", "R_B"])
-    if grid_ids is not None:
-        index = pd.Index(grid_ids, name="grid_id")
-    else:
-        index = pd.Index(sorted(set(pairs[i].grid_id for i in range(len(pairs)))), name="grid_id")
     if frame.empty:
-        return pd.Series(np.nan, index=index, dtype=float)
+        return ensure_label_series(pd.Series(np.nan, index=index, dtype=float), name=LABEL_NAME)
 
     if case == "mean":
         out = frame.groupby("grid_id")["R_B"].mean()
