@@ -9,6 +9,12 @@ available in all three cities and it is the primary target.
 
 The baseline statistic ("median" or "mean") is an argument, and
 ``apply_minmax`` adds an optional min-max rescaling after the sigmoid.
+
+The builder obeys the label contract of :mod:`verdi.labels.contract`: the
+result is a float ``R_C`` series in ``[0, 1]`` indexed by ``grid_id``, cells
+whose species has a single observation or a zero spread are ``NaN``, and a
+malformed input (misaligned series, non-numeric NDVI, unknown statistic,
+incomplete ``baselines`` frame) raises :class:`verdi.errors.LabelError`.
 """
 
 from __future__ import annotations
@@ -19,6 +25,48 @@ import numpy as np
 import pandas as pd
 
 from ..config import R_C_APPLY_MINMAX, R_C_BASELINE_STATISTIC
+from ..errors import LabelError
+from .contract import ensure_label_series
+
+#: Name of the label series this module builds.
+LABEL_NAME = "R_C"
+
+#: Baseline statistics describing the species-level NDVI centre.
+STATISTICS = ("median", "mean")
+
+#: Columns a species-baseline frame must carry.
+BASELINE_COLUMNS = ("baseline", "spread", "n")
+
+
+def _paired_frame(ndvi: pd.Series, species: pd.Series) -> pd.DataFrame:
+    """Align per-cell NDVI with its species label and drop incomplete cells."""
+    if not isinstance(ndvi, pd.Series) or not isinstance(species, pd.Series):
+        raise LabelError(
+            "R*_C needs per-cell NDVI and species Series, got "
+            f"{type(ndvi).__name__} and {type(species).__name__}",
+            label=LABEL_NAME,
+        )
+    if not pd.api.types.is_numeric_dtype(ndvi) or pd.api.types.is_bool_dtype(ndvi):
+        raise LabelError(
+            f"ndvi must be numeric, got dtype {ndvi.dtype}",
+            label=LABEL_NAME,
+        )
+    if ndvi.index.has_duplicates:
+        repeated = list(dict.fromkeys(ndvi.index[ndvi.index.duplicated()]))[:5]
+        raise LabelError(
+            f"R*_C received repeated grid cells {repeated}; a cell carries one row",
+            label=LABEL_NAME,
+            problems=[f"repeated cells: {repeated}"],
+        )
+    if not ndvi.index.equals(species.index):
+        raise LabelError(
+            "ndvi and species are indexed differently "
+            f"({len(ndvi)} vs {len(species)} cells); align them on grid_id first so "
+            "a cell is never scored against another cell's species",
+            label=LABEL_NAME,
+            problems=[f"ndvi cells: {len(ndvi)}", f"species cells: {len(species)}"],
+        )
+    return pd.DataFrame({"ndvi": ndvi.astype(float), "species": species}).dropna()
 
 
 def species_baseline(
