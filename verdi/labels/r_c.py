@@ -78,11 +78,25 @@ def species_baseline(
 
     Returns a frame indexed by species with columns ``baseline``,
     ``spread`` and ``n``. ``spread`` is the population standard deviation,
-    falling back to NaN for a species with a single observation.
+    falling back to NaN for a species with a single observation. Cells with a
+    missing NDVI or species are skipped, and an input with no complete cell
+    returns an empty frame that still carries the three columns.
     """
-    if statistic not in {"median", "mean"}:
-        raise ValueError("statistic must be 'median' or 'mean'")
-    frame = pd.DataFrame({"ndvi": ndvi, "species": species}).dropna()
+    if statistic not in STATISTICS:
+        raise LabelError(
+            f"baseline statistic must be one of {list(STATISTICS)}, got {statistic!r}",
+            label=LABEL_NAME,
+            value=statistic,
+        )
+    frame = _paired_frame(ndvi, species)
+    if frame.empty:
+        return pd.DataFrame(
+            {
+                "baseline": pd.Series(dtype=float),
+                "spread": pd.Series(dtype=float),
+                "n": pd.Series(dtype=int),
+            }
+        )
     grouped = frame.groupby("species")["ndvi"]
     centre = grouped.median() if statistic == "median" else grouped.mean()
     out = pd.DataFrame({"baseline": centre, "spread": grouped.std(ddof=0), "n": grouped.size()})
