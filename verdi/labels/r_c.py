@@ -99,12 +99,39 @@ def species_baseline(
         )
     grouped = frame.groupby("species")["ndvi"]
     centre = grouped.median() if statistic == "median" else grouped.mean()
-    out = pd.DataFrame({"baseline": centre, "spread": grouped.std(ddof=0), "n": grouped.size()})
-    return out
+    return pd.DataFrame(
+        {"baseline": centre, "spread": grouped.std(ddof=0), "n": grouped.size()}
+    )
+
+
+def _validate_baselines(baselines: pd.DataFrame) -> pd.DataFrame:
+    """Require a species-baseline frame with the baseline and spread columns."""
+    if not isinstance(baselines, pd.DataFrame):
+        raise LabelError(
+            "baselines must be a pandas DataFrame indexed by species, got "
+            f"{type(baselines).__name__}",
+            label=LABEL_NAME,
+        )
+    missing = [c for c in ("baseline", "spread") if c not in baselines.columns]
+    if missing:
+        raise LabelError(
+            f"baselines is missing {missing}; pass the frame returned by "
+            "species_baseline(...) or fit one on the same species",
+            label=LABEL_NAME,
+            problems=[f"missing baseline columns: {missing}"],
+        )
+    return baselines
 
 
 def sigmoid(x: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-x))
+    """Logistic sigmoid, evaluated as ``exp(-logaddexp(0, -x))``.
+
+    The ``logaddexp`` form cannot overflow: ``exp(-x)`` for a large negative
+    ``x`` would emit a RuntimeWarning and lose precision before underflowing,
+    while a z-score on a species with a tiny spread easily reaches that range.
+    """
+    values = np.asarray(x, dtype=float)
+    return np.exp(-np.logaddexp(0.0, -values))
 
 
 def grid_r_c(
