@@ -147,9 +147,10 @@ def grid_r_c(
     supplied to reuse the fit from another split; by default it is fitted on
     the values passed in.
 
-    Cells whose species has a single individual, or a zero spread, return NaN.
+    Cells whose species has a single individual, or a zero spread, return NaN;
+    a split with no complete cell returns an all-NaN series on the same cells.
     """
-    frame = pd.DataFrame({"ndvi": ndvi, "species": species}).dropna()
+    frame = _paired_frame(ndvi, species)
     if frame.empty:
         return pd.Series(np.nan, index=ndvi.index, dtype=float)
 
