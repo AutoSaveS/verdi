@@ -152,10 +152,15 @@ def grid_r_c(
     """
     frame = _paired_frame(ndvi, species)
     if frame.empty:
-        return pd.Series(np.nan, index=ndvi.index, dtype=float)
+        return ensure_label_series(
+            pd.Series(np.nan, index=ndvi.index, dtype=float), name=LABEL_NAME
+        )
 
-    stats = species_baseline(frame["ndvi"], frame["species"], statistic) \
-        if baselines is None else baselines
+    stats = (
+        species_baseline(frame["ndvi"], frame["species"], statistic)
+        if baselines is None
+        else _validate_baselines(baselines)
+    )
 
     joined = frame.join(stats, on="species")
     spread = joined["spread"].replace(0.0, np.nan)
