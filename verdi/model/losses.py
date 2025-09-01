@@ -16,11 +16,18 @@ Stage 2 (Eqs. S9-S10)::
 ``GaussianNLL`` trains the predicted sigma under ``V_hat ~ N(mu_V, sigma_V)``
 and can be switched off. The total-correlation term is the minibatch
 density-ratio estimate of Chen et al. (2018).
+
+Every term validates its inputs before computing: tensor ranks and matching
+shapes, a non-empty batch, finite values, mask dimensions, in-range pair
+indices and non-negative loss weights. A term that produces a non-finite value
+raises :class:`verdi.errors.ModelError` naming the stage and term instead of
+returning NaN to the optimiser.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence as AbcSequence
 from typing import Optional, Tuple
 
 import torch

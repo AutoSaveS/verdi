@@ -1,7 +1,10 @@
 """The three VERDI stages (Section 2.4; Supplementary Sections S1 and S8).
 
 Stage 3 builds the diagnostic prompts; language-model inference and trained
-weights are not part of this package.
+weights are not part of this package. Stage inputs, handoffs and loss terms
+are validated against explicit contracts and raise
+:class:`verdi.errors.ModelError` naming the stage and offending field before
+computing, rather than propagating shape errors or non-finite losses.
 """
 
 from .losses import (
