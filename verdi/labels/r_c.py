@@ -169,7 +169,8 @@ def grid_r_c(
     out = pd.Series(values, index=joined.index, dtype=float)
 
     if apply_minmax:
-        lo, hi = np.nanmin(values), np.nanmax(values)
-        if np.isfinite(lo) and np.isfinite(hi) and hi > lo:
+        finite = values[np.isfinite(values)]
+        if finite.size and float(finite.max()) > float(finite.min()):
+            lo, hi = float(finite.min()), float(finite.max())
             out = (out - lo) / (hi - lo)
-    return out.reindex(ndvi.index)
+    return ensure_label_series(out.reindex(ndvi.index), name=LABEL_NAME)
