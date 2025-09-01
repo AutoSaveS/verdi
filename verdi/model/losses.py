@@ -126,16 +126,86 @@ def _log_density(z: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor,
 
 
 def weak_supervision_align(z: torch.Tensor, pairs_i: torch.Tensor,
-                           pairs_j: torch.Tensor) -> torch.Tensor:
+                           pairs_j: torch.Tensor, *,
+                           allow_empty: bool = False) -> torch.Tensor:
     """Weak-supervision alignment over spatial pairs that differ in one factor.
 
     ``pairs_i`` / ``pairs_j`` index rows of ``z``; the term pulls those
     embeddings together, which is the "weak supervision" component of L_dis.
-    ``L_align^k`` is the squared distance.
+    ``L_align^k`` is the squared distance. Pair indices must be integer
+    tensors of equal length inside ``[0, B)``; an empty pair set is rejected
+    unless ``allow_empty`` is set, so a mis-wired weak-supervision batch does
+    not silently contribute zero.
     """
+    z = require_shape(z, name="z", stage="loss", ndim=2)
+    require_finite(z, name="z", stage="loss")
+    pairs_i = require_integer_tensor(pairs_i, name="pairs_i", stage="loss", ndim=1)
+    pairs_j = require_integer_tensor(pairs_j, name="pairs_j", stage="loss", ndim=1)
+    if pairs_i.shape != pairs_j.shape:
+        raise ModelError(
+            f"pairs_j must match pairs_i length {pairs_i.shape[0]}, "
+            f"got {pairs_j.shape[0]}",
+            stage="loss",
+            field="pairs_j",
+            value=tuple(pairs_j.shape),
+        )
     if pairs_i.numel() == 0:
-        return z.new_zeros(())
-    return F.mse_loss(z[pairs_i], z[pairs_j])
+        if allow_empty:
+            return z.new_zeros(())
+        raise ModelError(
+            "weak-supervision pairs must select at least one pair; pass "
+            "pairs=None (or allow_empty=True) when no pairs are available",
+            stage="loss",
+            field="pairs_i",
+            value=tuple(pairs_i.shape),
+        )
+    batch_size = z.shape[0]
+    for name, indices in (("pairs_i", pairs_i), ("pairs_j", pairs_j)):
+        low = int(indices.min())
+        high = int(indices.max())
+        if low < 0 or high >= batch_size:
+            raise ModelError(
+                f"{name} indices must lie in [0, {batch_size}), got range "
+                f"[{low}, {high}]",
+                stage="loss",
+                field=name,
+                value=(low, high),
+            )
+    align = F.mse_loss(z[pairs_i], z[pairs_j])
+    return require_finite_loss(align, name="alignment", stage="loss")
+
+
+def _resilience_mse(
+    r_star: Optional[torch.Tensor],
+    r_hat: Optional[torch.Tensor],
+    *,
+    batch_size: int,
+    stage: str,
+) -> Optional[torch.Tensor]:
+    """Validate the resilience target/prediction handoff and return its MSE."""
+    if r_star is None and r_hat is None:
+        return None
+    if (r_star is None) != (r_hat is None):
+        missing = "r_star" if r_star is None else "r_hat"
+        raise ModelError(
+            f"r_star and r_hat must be provided together; {missing} is missing",
+            stage=stage,
+            field=missing,
+        )
+    r_star = require_shape(r_star, name="r_star", stage=stage, ndim=1)
+    require_batch(r_star, name="r_star", stage=stage, batch_size=batch_size)
+    r_hat = require_shape(r_hat, name="r_hat", stage=stage, min_batch=1)
+    if tuple(r_hat.shape) not in ((batch_size,), (batch_size, 1)):
+        raise ModelError(
+            f"r_hat must have shape ({batch_size},) or ({batch_size}, 1), "
+            f"got {tuple(r_hat.shape)}",
+            stage=stage,
+            field="r_hat",
+            value=tuple(r_hat.shape),
+        )
+    require_finite(r_star, name="r_star", stage=stage)
+    require_finite(r_hat, name="r_hat", stage=stage)
+    return F.mse_loss(r_hat.reshape(-1), r_star)
 
 
 class StageOneLoss(nn.Module):
