@@ -3,10 +3,12 @@
 All errors raised by the package derive from :class:`VerdiError`, so calling
 code can catch one base class. :class:`ConfigError` is the error produced by
 ``verdi.config`` when a setting is missing, malformed or inconsistent;
-:class:`DataError` is raised by the data layer and :class:`LabelError` by the
-proxy-label builders and their fusion strategies. Each records the offending
-field, the rejected value and every problem found in a validation pass, so a
-failure points at the fix instead of surfacing later in the model code.
+:class:`DataError` is raised by the data layer, :class:`LabelError` by the
+proxy-label builders and their fusion strategies, and :class:`ModelError` by
+the model stages and loss terms when a tensor, mask or handoff breaks its
+contract. Each records the offending field, the rejected value and every
+problem found in a validation pass, so a failure points at the fix instead of
+surfacing later in the model code.
 """
 
 from __future__ import annotations
@@ -154,6 +156,68 @@ class LabelError(VerdiError, ValueError):
             raise ValueError("from_problems requires at least one problem")
         listing = "\n".join(f"  - {item}" for item in items)
         return cls(f"{header}:\n{listing}", problems=items)
+
+
+class ModelError(VerdiError, ValueError):
+    """A model stage input, handoff tensor or loss violates its contract.
+
+    Raised by ``verdi.model`` when a stage receives tensors of the wrong rank
+    or shape, an empty batch, non-finite values, a mask that selects no
+    positions, an out-of-range index or a non-positive loss weight. It also
+    derives from :class:`ValueError`, so callers that guarded the stage
+    formulas with ``except ValueError`` keep working while the message now
+    names the stage, the field and the offending shape or value.
+
+    Attributes
+    ----------
+    stage:
+        Name of the stage or term that rejected the input, e.g. ``"stage1"``
+        or ``"stage2"``. ``None`` when the error spans several stages.
+    field:
+        Name of the offending argument or tensor, e.g. ``"mask"`` or ``"z"``.
+        ``None`` when the error spans several fields at once.
+    value:
+        The rejected value or a summary such as the observed tensor shape.
+    problems:
+        Every problem found in a single validation pass.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        stage: Optional[str] = None,
+        field: Optional[str] = None,
+        value: Optional[object] = None,
+        problems: Optional[Sequence[str]] = None,
+    ) -> None:
+        context: dict = {}
+        if stage is not None:
+            context["stage"] = stage
+        if field is not None:
+            context["field"] = field
+        if value is not None:
+            context["value"] = value
+        super().__init__(message, context=context)
+        self.stage = stage
+        self.field = field
+        self.value = value
+        self.problems: Tuple[str, ...] = tuple(problems) if problems else ()
+
+    @classmethod
+    def from_problems(
+        cls,
+        problems: Iterable[str],
+        *,
+        header: str = "invalid model inputs",
+        stage: Optional[str] = None,
+    ) -> "ModelError":
+        """Build one error from every problem found in a validation pass."""
+        items = [str(problem) for problem in problems]
+        if not items:
+            raise ValueError("from_problems requires at least one problem")
+        listing = "\n".join(f"  - {item}" for item in items)
+        return cls(f"{header}:\n{listing}", stage=stage, problems=items)
 
 
 class ConfigError(VerdiError):

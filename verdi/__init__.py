@@ -19,7 +19,7 @@ from .config import (
     load_config,
     validate_config,
 )
-from .errors import ConfigError, VerdiError
+from .errors import ConfigError, ModelError, VerdiError
 
 __version__ = "0.1.0"
 
@@ -30,6 +30,7 @@ __all__ = [
     "Config",
     "ConfigError",
     "MetricsConfig",
+    "ModelError",
     "Stage1Config",
     "Stage2Config",
     "Stage3Config",
