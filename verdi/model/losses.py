@@ -34,10 +34,58 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ..errors import ModelError
+from .contracts import (
+    require_batch,
+    require_finite,
+    require_finite_loss,
+    require_integer_tensor,
+    require_real,
+    require_same_shape,
+    require_shape,
+    require_tensor,
+    require_unit_interval,
+)
+
+
+def _require_weight(value: object, *, name: str, stage: str) -> float:
+    """Validate a loss weight: finite and non-negative."""
+    return require_real(value, name=name, stage=stage, minimum=0.0)
+
+
+def _require_flag(value: object, *, name: str, stage: str) -> bool:
+    if not isinstance(value, bool):
+        raise ModelError(
+            f"{name} must be True or False, got {value!r} ({type(value).__name__})",
+            stage=stage,
+            field=name,
+        )
+    return value
+
+
+def _validate_gaussian_factors(
+    mu: torch.Tensor,
+    log_var: torch.Tensor,
+    *,
+    z: Optional[torch.Tensor] = None,
+    stage: str,
+) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    """Check the ``(B, K)`` Gaussian factor tensors share shapes and are finite."""
+    mu = require_shape(mu, name="mu", stage=stage, ndim=2)
+    _, log_var = require_same_shape(mu, "mu", log_var, "log_var", stage=stage)
+    require_finite(mu, name="mu", stage=stage)
+    require_finite(log_var, name="log_var", stage=stage)
+    if z is not None:
+        _, z = require_same_shape(mu, "mu", z, "z", stage=stage)
+        require_finite(z, name="z", stage=stage)
+    return mu, log_var, z
+
 
 def kl_to_standard_normal(mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
     """KL( q(z) || N(0, I) ) for a diagonal Gaussian q, summed over factors."""
-    return 0.5 * torch.sum(mu ** 2 + torch.exp(log_var) - 1.0 - log_var, dim=-1)
+    mu, log_var, _ = _validate_gaussian_factors(mu, log_var, stage="loss")
+    kl = 0.5 * torch.sum(mu ** 2 + torch.exp(log_var) - 1.0 - log_var, dim=-1)
+    return require_finite_loss(kl, name="kl_to_standard_normal", stage="loss")
 
 
 def total_correlation(z: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
@@ -46,11 +94,13 @@ def total_correlation(z: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor) 
     ``log q(z) - sum_k log q(z_k)``, where ``q(z) = (1/B) sum_i q(z | x_i)`` is
     the minibatch aggregate posterior (Chen et al. 2018, Eq. 6).
     """
+    mu, log_var, z = _validate_gaussian_factors(mu, log_var, z=z, stage="loss")
     # log q(z_j) under the minibatch aggregate posterior, shape (B,).
     log_qz = _log_density(z, mu, log_var, batch_mean=True, per_factor=False)
     # sum_k log q(z_{j,k}) under each factor marginal, shape (B,).
     log_qz_factor = _log_density(z, mu, log_var, batch_mean=True, per_factor=True).sum(dim=-1)
-    return log_qz - log_qz_factor
+    tc = log_qz - log_qz_factor
+    return require_finite_loss(tc, name="total_correlation", stage="loss")
 
 
 def _log_density(z: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor,
