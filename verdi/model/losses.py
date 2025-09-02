@@ -214,13 +214,15 @@ class StageOneLoss(nn.Module):
     def __init__(self, lambda_tc: float = 1.0, lambda_align: float = 0.5,
                  lambda_resilience: float = 1.0, beta: float = 1.0) -> None:
         super().__init__()
-        self.lambda_tc = lambda_tc
-        self.lambda_align = lambda_align
-        self.lambda_resilience = lambda_resilience
-        self.beta = beta
+        self.lambda_tc = _require_weight(lambda_tc, name="lambda_tc", stage="stage1")
+        self.lambda_align = _require_weight(lambda_align, name="lambda_align", stage="stage1")
+        self.lambda_resilience = _require_weight(
+            lambda_resilience, name="lambda_resilience", stage="stage1"
+        )
+        self.beta = _require_weight(beta, name="beta", stage="stage1")
 
     def set_beta(self, beta: float) -> None:
-        self.beta = float(beta)
+        self.beta = _require_weight(beta, name="beta", stage="stage1")
 
     def forward(
         self,
@@ -235,7 +237,24 @@ class StageOneLoss(nn.Module):
         r_hat: Optional[torch.Tensor] = None,
         pairs: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
     ) -> Tuple[torch.Tensor, dict]:
+        stage = "stage1"
+        v = require_shape(v, name="v", stage=stage, ndim=2)
+        v = require_same_shape(v, "v", v_hat, "v_hat", stage=stage)[0]
+        e = require_shape(e, name="e", stage=stage, ndim=2)
+        e = require_same_shape(e, "e", e_hat, "e_hat", stage=stage)[0]
+        batch_size = v.shape[0]
+        require_batch(e, name="e", stage=stage, batch_size=batch_size)
+        for name, tensor in (("v", v), ("v_hat", v_hat), ("e", e), ("e_hat", e_hat)):
+            require_finite(tensor, name=name, stage=stage)
+
+        mu, log_var, z = _validate_gaussian_factors(mu, log_var, z=z, stage=stage)
+        require_batch(mu, name="mu", stage=stage, batch_size=batch_size)
+        require_batch(log_var, name="log_var", stage=stage, batch_size=batch_size)
+        require_batch(z, name="z", stage=stage, batch_size=batch_size)
+
         reconstruction = F.mse_loss(v_hat, v) + F.mse_loss(e_hat, e)
+        require_finite_loss(reconstruction, name="reconstruction", stage=stage)
+
         kl = kl_to_standard_normal(mu, log_var).mean()
         tc = total_correlation(z, mu, log_var).mean()
         align = weak_supervision_align(z, pairs[0], pairs[1]) if pairs else z.new_zeros(())
