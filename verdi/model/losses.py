@@ -257,14 +257,28 @@ class StageOneLoss(nn.Module):
 
         kl = kl_to_standard_normal(mu, log_var).mean()
         tc = total_correlation(z, mu, log_var).mean()
-        align = weak_supervision_align(z, pairs[0], pairs[1]) if pairs else z.new_zeros(())
-        disentanglement = self.beta * kl + self.lambda_tc * tc + self.lambda_align * align
+        require_finite_loss(kl, name="kl", stage=stage)
+        require_finite_loss(tc, name="total_correlation", stage=stage)
 
-        if r_star is not None and r_hat is not None:
-            resilience = F.mse_loss(r_hat.squeeze(-1), r_star)
+        if pairs is not None:
+            if not isinstance(pairs, tuple) or len(pairs) != 2:
+                raise ModelError(
+                    "pairs must be a (pairs_i, pairs_j) tuple of index tensors",
+                    stage=stage,
+                    field="pairs",
+                    value=type(pairs).__name__,
+                )
+            align = weak_supervision_align(z, pairs[0], pairs[1])
         else:
-            resilience = z.new_zeros(())
+            align = z.new_zeros(())
+        require_finite_loss(align, name="alignment", stage=stage)
 
+        resilience = _resilience_mse(r_star, r_hat, batch_size=batch_size, stage=stage)
+        if resilience is None:
+            resilience = z.new_zeros(())
+        require_finite_loss(resilience, name="resilience", stage=stage)
+
+        disentanglement = self.beta * kl + self.lambda_tc * tc + self.lambda_align * align
         total = reconstruction + disentanglement + self.lambda_resilience * resilience
         parts = {
             "reconstruction": float(reconstruction.detach()),
