@@ -280,6 +280,8 @@ class StageOneLoss(nn.Module):
 
         disentanglement = self.beta * kl + self.lambda_tc * tc + self.lambda_align * align
         total = reconstruction + disentanglement + self.lambda_resilience * resilience
+        require_finite_loss(total, name="StageOneLoss", stage=stage)
+
         parts = {
             "reconstruction": float(reconstruction.detach()),
             "kl": float(kl.detach()),
@@ -291,16 +293,60 @@ class StageOneLoss(nn.Module):
         return total, parts
 
 
-def masked_sensor_loss(x: torch.Tensor, x_hat: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    """L_MSM over the masked positions."""
-    if mask.sum() == 0:
-        return x.new_zeros(())
-    return F.mse_loss(x_hat[mask], x[mask])
+def masked_sensor_loss(x: torch.Tensor, x_hat: torch.Tensor, mask: torch.Tensor,
+                       *, allow_empty: bool = False) -> torch.Tensor:
+    """L_MSM over the masked positions.
+
+    ``x``, ``x_hat`` and ``mask`` must share one shape with ``mask`` boolean
+    and selecting at least one position, so an empty valid-pixel set fails
+    instead of contributing a silent zero.
+    """
+    stage = "stage2"
+    x = require_shape(x, name="x", stage=stage, min_batch=1)
+    x = require_same_shape(x, "x", x_hat, "x_hat", stage=stage)[0]
+    require_finite(x, name="x", stage=stage)
+    require_finite(x_hat, name="x_hat", stage=stage)
+
+    mask = require_tensor(mask, name="mask", stage=stage)
+    if mask.dtype != torch.bool:
+        raise ModelError(
+            f"mask must be a boolean tensor, got dtype {mask.dtype}",
+            stage=stage,
+            field="mask",
+            value=str(mask.dtype),
+        )
+    if tuple(mask.shape) != tuple(x.shape):
+        raise ModelError(
+            f"mask shape must match x shape {tuple(x.shape)}, got {tuple(mask.shape)}",
+            stage=stage,
+            field="mask",
+            value=tuple(mask.shape),
+        )
+    if not bool(mask.any()):
+        if allow_empty:
+            return x.new_zeros(())
+        raise ModelError(
+            "mask selects no valid positions; pass allow_empty=True when an "
+            "empty masked set is intentional",
+            stage=stage,
+            field="mask",
+            value=tuple(mask.shape),
+        )
+    loss = F.mse_loss(x_hat[mask], x[mask])
+    return require_finite_loss(loss, name="masked_sensor_loss", stage=stage)
 
 
 def gaussian_nll(target: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
     """Negative log-likelihood of a diagonal Gaussian (see module docstring)."""
-    return F.gaussian_nll_loss(mu, target, torch.exp(log_var), reduction="mean")
+    stage = "stage2"
+    target = require_shape(target, name="target", stage=stage, ndim=2)
+    _, mu = require_same_shape(target, "target", mu, "mu", stage=stage)
+    _, log_var = require_same_shape(target, "target", log_var, "log_var", stage=stage)
+    require_finite(target, name="target", stage=stage)
+    require_finite(mu, name="mu", stage=stage)
+    require_finite(log_var, name="log_var", stage=stage)
+    loss = F.gaussian_nll_loss(mu, target, torch.exp(log_var), reduction="mean")
+    return require_finite_loss(loss, name="gaussian_nll", stage=stage)
 
 
 class StageTwoLoss(nn.Module):
@@ -309,9 +355,13 @@ class StageTwoLoss(nn.Module):
     def __init__(self, lambda_latent: float = 1.0, lambda_resilience: float = 1.0,
                  use_gaussian_nll: bool = True) -> None:
         super().__init__()
-        self.lambda_latent = lambda_latent
-        self.lambda_resilience = lambda_resilience
-        self.use_gaussian_nll = use_gaussian_nll
+        self.lambda_latent = _require_weight(lambda_latent, name="lambda_latent", stage="stage2")
+        self.lambda_resilience = _require_weight(
+            lambda_resilience, name="lambda_resilience", stage="stage2"
+        )
+        self.use_gaussian_nll = _require_flag(
+            use_gaussian_nll, name="use_gaussian_nll", stage="stage2"
+        )
 
     def forward(
         self,
