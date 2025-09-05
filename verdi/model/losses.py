@@ -376,19 +376,54 @@ class StageTwoLoss(nn.Module):
         r_star: Optional[torch.Tensor] = None,
         r_hat: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, dict]:
+        stage = "stage2"
+        v = require_shape(v, name="v", stage=stage, ndim=2)
+        _, v_mu = require_same_shape(v, "v", v_mu, "v_mu", stage=stage)
+        _, v_log_var = require_same_shape(v, "v", v_log_var, "v_log_var", stage=stage)
+
+        e = require_shape(e, name="e", stage=stage, ndim=2)
+        _, e_mu = require_same_shape(e, "e", e_mu, "e_mu", stage=stage)
+        _, e_log_var = require_same_shape(e, "e", e_log_var, "e_log_var", stage=stage)
+
+        batch_size = v.shape[0]
+        require_batch(e, name="e", stage=stage, batch_size=batch_size)
+        require_batch(e_mu, name="e_mu", stage=stage, batch_size=batch_size)
+        require_batch(e_log_var, name="e_log_var", stage=stage, batch_size=batch_size)
+        for name, tensor in (
+            ("v", v), ("v_mu", v_mu), ("v_log_var", v_log_var),
+            ("e", e), ("e_mu", e_mu), ("e_log_var", e_log_var),
+        ):
+            require_finite(tensor, name=name, stage=stage)
+
+        if (z_gt is None) != (z_sens is None):
+            missing = "z_gt" if z_gt is None else "z_sens"
+            raise ModelError(
+                f"z_gt and z_sens must be provided together; {missing} is missing",
+                stage=stage,
+                field=missing,
+            )
+        if z_gt is not None:
+            z_gt = require_shape(z_gt, name="z_gt", stage=stage, ndim=2)
+            _, z_sens = require_same_shape(z_gt, "z_gt", z_sens, "z_sens", stage=stage)
+            require_batch(z_gt, name="z_gt", stage=stage, batch_size=batch_size)
+            require_batch(z_sens, name="z_sens", stage=stage, batch_size=batch_size)
+            require_finite(z_gt, name="z_gt", stage=stage)
+            require_finite(z_sens, name="z_sens", stage=stage)
+
         if self.use_gaussian_nll:
             state = gaussian_nll(v, v_mu, v_log_var) + gaussian_nll(e, e_mu, e_log_var)
         else:
             state = F.mse_loss(v_mu, v) + F.mse_loss(e_mu, e)
+        require_finite_loss(state, name="state", stage=stage)
 
         if z_gt is not None and z_sens is not None:
             consistency = F.mse_loss(z_sens, z_gt)
         else:
             consistency = state.new_zeros(())
+        require_finite_loss(consistency, name="latent_consistency", stage=stage)
 
-        if r_star is not None and r_hat is not None:
-            resilience = F.mse_loss(r_hat.squeeze(-1), r_star)
-        else:
+        resilience = _resilience_mse(r_star, r_hat, batch_size=batch_size, stage=stage)
+        if resilience is None:
             resilience = state.new_zeros(())
 
         total = state + self.lambda_latent * consistency + self.lambda_resilience * resilience
