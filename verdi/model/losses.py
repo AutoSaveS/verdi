@@ -425,8 +425,10 @@ class StageTwoLoss(nn.Module):
         resilience = _resilience_mse(r_star, r_hat, batch_size=batch_size, stage=stage)
         if resilience is None:
             resilience = state.new_zeros(())
+        require_finite_loss(resilience, name="resilience", stage=stage)
 
         total = state + self.lambda_latent * consistency + self.lambda_resilience * resilience
+        require_finite_loss(total, name="StageTwoLoss", stage=stage)
         return total, {
             "state": float(state.detach()),
             "latent_consistency": float(consistency.detach()),
@@ -443,10 +445,49 @@ class CrossStageConsistency(nn.Module):
 
     def __init__(self, eta: float = 1e-5) -> None:
         super().__init__()
-        self.eta = eta
+        self.eta = _require_weight(eta, name="eta", stage="e2e")
 
     def forward(self, z_world: torch.Tensor, z_sensor: torch.Tensor) -> torch.Tensor:
-        return self.eta * F.mse_loss(z_sensor, z_world)
+        z_world, z_sensor = require_same_shape(
+            z_world, "z_world", z_sensor, "z_sensor", stage="e2e", ndim=2
+        )
+        require_finite(z_world, name="z_world", stage="e2e")
+        require_finite(z_sensor, name="z_sensor", stage="e2e")
+        loss = self.eta * F.mse_loss(z_sensor, z_world)
+        return require_finite_loss(loss, name="stage_consistency", stage="e2e")
+
+
+def _validate_e2e_weights(
+    weights: Tuple[float, float, float],
+) -> Tuple[float, float, float]:
+    """Validate the ``lambda_1..3`` weights of the end-to-end objective."""
+    if isinstance(weights, (str, bytes)) or not isinstance(weights, AbcSequence):
+        raise ModelError(
+            "weights must be a sequence of three non-negative finite numbers",
+            stage="e2e",
+            field="weights",
+            value=type(weights).__name__,
+        )
+    if len(weights) != 3:
+        raise ModelError(
+            f"weights must contain three entries (lambda_1, lambda_2, lambda_3), "
+            f"got {len(weights)}",
+            stage="e2e",
+            field="weights",
+            value=tuple(weights),
+        )
+    values = tuple(
+        require_real(weight, name=f"weights[{index}]", stage="e2e", minimum=0.0)
+        for index, weight in enumerate(weights)
+    )
+    if sum(values) <= 0.0:
+        raise ModelError(
+            "weights must not all be zero",
+            stage="e2e",
+            field="weights",
+            value=values,
+        )
+    return values  # type: ignore[return-value]
 
 
 def end_to_end_loss(loss_s1: torch.Tensor, loss_s2: torch.Tensor,
