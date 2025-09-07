@@ -9,6 +9,11 @@
 The six latent factors are thermal stress, water stress, wind exposure, soil
 quality, competition and a residual term. The resilience head ``H_psi`` is a
 lightweight MLP trained jointly with the encoder.
+
+The stage validates its inputs before the forward pass: vegetation and
+environment batches must be 2-D with the declared feature widths, share a
+non-empty batch dimension and contain only finite values. Latent handoffs
+carry shape ``(B, 6)`` matching :data:`verdi.config.LATENT_FACTORS`.
 """
 
 from __future__ import annotations
@@ -19,6 +24,17 @@ import torch
 import torch.nn as nn
 
 from ..config import LATENT_FACTORS, Stage1Config
+from ..errors import ModelError
+from .contracts import (
+    require_batch,
+    require_finite,
+    require_positive_int,
+    require_real,
+    require_same_shape,
+    require_shape,
+)
+
+_STAGE = "stage1"
 
 
 def mlp(sizes, norm: bool = True, activation: bool = True) -> nn.Sequential:
@@ -40,6 +56,17 @@ class CrossAttention(nn.Module):
     def __init__(self, dim: int = 128, heads: int = 4, layers: int = 2,
                  dropout: float = 0.0) -> None:
         super().__init__()
+        self.dim = require_positive_int(dim, name="dim", stage=_STAGE)
+        self.heads = require_positive_int(heads, name="heads", stage=_STAGE)
+        self.layers = require_positive_int(layers, name="layers", stage=_STAGE)
+        require_real(dropout, name="dropout", stage=_STAGE, minimum=0.0, maximum=1.0)
+        if self.dim % self.heads != 0:
+            raise ModelError(
+                f"attn_dim {self.dim} must be divisible by attn_heads {self.heads}",
+                stage=_STAGE,
+                field="dim",
+                value=(self.dim, self.heads),
+            )
         self.v_to_e = nn.ModuleList(
             [nn.MultiheadAttention(dim, heads, dropout=dropout, batch_first=True)
              for _ in range(layers)]
