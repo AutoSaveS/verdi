@@ -173,10 +173,20 @@ class Stage1(nn.Module):
         return v_hat, e_hat
 
     def resilience(self, z: torch.Tensor) -> torch.Tensor:
-        return self.resilience_head(z)
+        z = self._validate_latent(z)
+        r_hat = self.resilience_head(z)
+        if not bool(torch.isfinite(r_hat).all()):
+            raise ModelError(
+                "resilience head produced non-finite values",
+                stage=_STAGE,
+                field="r_hat",
+                value=tuple(r_hat.shape),
+            )
+        return r_hat
 
     def forward(self, v: torch.Tensor, e: torch.Tensor,
                 sample: bool = True) -> Dict[str, torch.Tensor]:
+        v, e = self._validate_inputs(v, e)
         mu, log_var = self.encode(v, e)
         z = self.reparameterise(mu, log_var) if sample else mu
         v_hat, e_hat = self.decode(z)
@@ -191,11 +201,31 @@ class Stage1(nn.Module):
 
     def latent_dict(self, z: torch.Tensor) -> Dict[str, torch.Tensor]:
         """Named latent factors, for reporting and the typology step."""
+        z = require_shape(
+            z, name="z", stage=_STAGE, ndim=2, shape=(None, len(LATENT_FACTORS))
+        )
         return {name: z[:, i] for i, name in enumerate(LATENT_FACTORS)}
 
     def z_base(self, z: torch.Tensor, r_hat: torch.Tensor, species: torch.Tensor,
                tau: float = 0.5) -> torch.Tensor:
         """Per-species baseline ``z_base(s) = E[z | H_psi(z) > tau, species = s]`` over the batch."""
+        z = self._validate_latent(z)
+        batch_size = z.shape[0]
+        r_hat = require_shape(r_hat, name="r_hat", stage=_STAGE, min_batch=1)
+        if tuple(r_hat.shape) not in ((batch_size,), (batch_size, 1)):
+            raise ModelError(
+                f"r_hat must have shape ({batch_size},) or ({batch_size}, 1), "
+                f"got {tuple(r_hat.shape)}",
+                stage=_STAGE,
+                field="r_hat",
+                value=tuple(r_hat.shape),
+            )
+        require_finite(r_hat, name="r_hat", stage=_STAGE)
+        species = require_shape(species, name="species", stage=_STAGE, ndim=1)
+        require_batch(species, name="species", stage=_STAGE, batch_size=batch_size)
+        tau = require_real(tau, name="tau", stage=_STAGE, minimum=0.0, maximum=1.0)
+
+        scores = r_hat.reshape(-1)
         out = torch.zeros_like(z)
         for s in torch.unique(species):
             mask = (species == s) & (r_hat.squeeze(-1) > tau)
