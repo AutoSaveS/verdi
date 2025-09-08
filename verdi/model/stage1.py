@@ -228,7 +228,7 @@ class Stage1(nn.Module):
         scores = r_hat.reshape(-1)
         out = torch.zeros_like(z)
         for s in torch.unique(species):
-            mask = (species == s) & (r_hat.squeeze(-1) > tau)
+            mask = (species == s) & (scores > tau)
             if mask.any():
                 out[species == s] = z[mask].mean(dim=0, keepdim=True)
             else:

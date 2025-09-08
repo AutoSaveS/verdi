@@ -19,16 +19,35 @@
 
 Optional text metadata enters as precomputed embeddings from a frozen
 language-model encoder, declared through ``text_embed_dim``.
+
+Observations are validated before token assembly: every ``(x_n, xy_n,
+age_days)`` triple must carry the declared batch size, feature width,
+coordinates in ``R^2`` and finite values, and an episode must contribute at
+least one observation. A text embedding must match the declared dimension and
+batch size. Violations raise :class:`verdi.errors.ModelError`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import torch
 import torch.nn as nn
 
 from ..config import Stage2Config
+from ..errors import ModelError
+from .contracts import (
+    require_finite,
+    require_positive_int,
+    require_real,
+    require_same_shape,
+    require_shape,
+    require_tensor,
+    require_unit_interval,
+)
+
+_STAGE = "stage2"
 
 
 class FourierFeatures(nn.Module):
