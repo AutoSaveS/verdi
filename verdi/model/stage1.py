@@ -154,16 +154,23 @@ class Stage1(nn.Module):
         return require_finite(z, name=name, stage=_STAGE)
 
     def encode(self, v: torch.Tensor, e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        v, e = self._validate_inputs(v, e)
         h_v = self.encoder_v(v).unsqueeze(1)
         h_e = self.encoder_e(e).unsqueeze(1)
         h_v, h_e = self.cross(h_v, h_e)
         merged = torch.cat([h_v.squeeze(1), h_e.squeeze(1)], dim=-1)
         mu, log_var = self.to_latent(merged).chunk(2, dim=-1)
+        require_finite(mu, name="mu", stage=_STAGE)
+        require_finite(log_var, name="log_var", stage=_STAGE)
         return mu, log_var
 
     def decode(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        z = self._validate_latent(z)
         out = self.decoder(z)
-        return out[:, :self.d_v], out[:, self.d_v:]
+        v_hat, e_hat = out[:, :self.d_v], out[:, self.d_v:]
+        require_finite(v_hat, name="v_hat", stage=_STAGE)
+        require_finite(e_hat, name="e_hat", stage=_STAGE)
+        return v_hat, e_hat
 
     def resilience(self, z: torch.Tensor) -> torch.Tensor:
         return self.resilience_head(z)
