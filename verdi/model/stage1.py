@@ -79,6 +79,11 @@ class CrossAttention(nn.Module):
         self.norm_e = nn.ModuleList([nn.LayerNorm(dim) for _ in range(layers)])
 
     def forward(self, h_v: torch.Tensor, h_e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        h_v, h_e = require_same_shape(
+            h_v, "h_v", h_e, "h_e", stage=_STAGE, min_batch=1
+        )
+        require_finite(h_v, name="h_v", stage=_STAGE)
+        require_finite(h_e, name="h_e", stage=_STAGE)
         for i in range(len(self.v_to_e)):
             v_attended, _ = self.v_to_e[i](h_v, h_e, h_e, need_weights=False)
             h_v = self.norm_v[i](h_v + v_attended)
@@ -93,9 +98,17 @@ class Stage1(nn.Module):
     def __init__(self, d_v: int, d_e: int, config: Stage1Config = Stage1Config()) -> None:
         super().__init__()
         self.config = config
-        self.d_v = d_v
-        self.d_e = d_e
-        self.K = config.latent_dim
+        self.d_v = require_positive_int(d_v, name="d_v", stage=_STAGE)
+        self.d_e = require_positive_int(d_e, name="d_e", stage=_STAGE)
+        self.K = require_positive_int(config.latent_dim, name="latent_dim", stage=_STAGE)
+        if self.K != len(LATENT_FACTORS):
+            raise ModelError(
+                f"latent_dim must match the {len(LATENT_FACTORS)} named latent "
+                f"factors {LATENT_FACTORS}, got {self.K}",
+                stage=_STAGE,
+                field="latent_dim",
+                value=self.K,
+            )
 
         self.encoder_v = mlp([d_v, *config.hidden])
         self.encoder_e = mlp([d_e, *config.hidden])
@@ -112,10 +125,33 @@ class Stage1(nn.Module):
     # -- helpers -----------------------------------------------------------
     @staticmethod
     def reparameterise(mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
+        mu, log_var = require_same_shape(
+            mu, "mu", log_var, "log_var", stage=_STAGE, ndim=2
+        )
+        require_finite(mu, name="mu", stage=_STAGE)
+        require_finite(log_var, name="log_var", stage=_STAGE)
         if not torch.is_grad_enabled():
             return mu
         std = torch.exp(0.5 * log_var)
         return mu + std * torch.randn_like(std)
+
+    def _validate_inputs(self, v: torch.Tensor, e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        v = require_shape(
+            v, name="v", stage=_STAGE, ndim=2, shape=(None, self.d_v)
+        )
+        e = require_shape(
+            e, name="e", stage=_STAGE, ndim=2, shape=(None, self.d_e)
+        )
+        require_batch(e, name="e", stage=_STAGE, batch_size=v.shape[0])
+        require_finite(v, name="v", stage=_STAGE)
+        require_finite(e, name="e", stage=_STAGE)
+        return v, e
+
+    def _validate_latent(self, z: torch.Tensor, *, name: str = "z") -> torch.Tensor:
+        z = require_shape(
+            z, name=name, stage=_STAGE, ndim=2, shape=(None, self.K)
+        )
+        return require_finite(z, name=name, stage=_STAGE)
 
     def encode(self, v: torch.Tensor, e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         h_v = self.encoder_v(v).unsqueeze(1)
