@@ -89,11 +89,16 @@ class StalenessEmbedding(nn.Module):
 
     def __init__(self, dim: int, half_life_days: float = 5.0) -> None:
         super().__init__()
-        self.dim = dim
-        self.half_life_days = float(half_life_days)
-        self.proj = nn.Linear(1, dim)
+        self.dim = require_positive_int(dim, name="dim", stage=_STAGE)
+        self.half_life_days = require_real(
+            half_life_days, name="half_life_days", stage=_STAGE,
+            minimum=0.0, exclusive_min=True,
+        )
+        self.proj = nn.Linear(1, self.dim)
 
     def forward(self, age_days: torch.Tensor) -> torch.Tensor:
+        age_days = require_shape(age_days, name="age_days", stage=_STAGE, ndim=1)
+        require_finite(age_days, name="age_days", stage=_STAGE)
         decayed = torch.exp(-age_days / self.half_life_days).unsqueeze(-1)
         return torch.sin(self.proj(decayed))
 
@@ -103,8 +108,28 @@ class ModalityProjection(nn.Module):
 
     def __init__(self, modality_dims: Dict[str, int], d_model: int) -> None:
         super().__init__()
+        self.d_model = require_positive_int(d_model, name="d_model", stage=_STAGE)
+        if not isinstance(modality_dims, Mapping) or not modality_dims:
+            raise ModelError(
+                "modality_dims must be a non-empty mapping of modality name to width",
+                stage=_STAGE,
+                field="modality_dims",
+                value=type(modality_dims).__name__,
+            )
+        cleaned: Dict[str, int] = {}
+        for name, dim in modality_dims.items():
+            if not isinstance(name, str) or not name.strip():
+                raise ModelError(
+                    f"modality names must be non-empty strings, got {name!r}",
+                    stage=_STAGE,
+                    field="modality_dims",
+                    value=name,
+                )
+            cleaned[name] = require_positive_int(
+                dim, name=f"modality_dims[{name!r}]", stage=_STAGE
+            )
         self.projections = nn.ModuleDict(
-            {name: nn.Linear(dim, d_model) for name, dim in modality_dims.items()}
+            {name: nn.Linear(dim, self.d_model) for name, dim in cleaned.items()}
         )
         self.embeddings = nn.ParameterDict(
             {name: nn.Parameter(torch.zeros(d_model)) for name in modality_dims}
