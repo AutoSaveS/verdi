@@ -132,13 +132,26 @@ class ModalityProjection(nn.Module):
             {name: nn.Linear(dim, self.d_model) for name, dim in cleaned.items()}
         )
         self.embeddings = nn.ParameterDict(
-            {name: nn.Parameter(torch.zeros(d_model)) for name in modality_dims}
+            {name: nn.Parameter(torch.zeros(self.d_model)) for name in cleaned}
         )
-        self.names: List[str] = list(modality_dims)
+        self.names: List[str] = list(cleaned)
+
+    def input_dim(self, name: str) -> int:
+        """Declared feature width of modality ``name``."""
+        if name not in self.projections:
+            raise ModelError(
+                f"unknown modality {name!r}; expected one of {self.names}",
+                stage=_STAGE,
+                field="modality",
+                value=name,
+            )
+        return self.projections[name].in_features
 
     def forward(self, name: str, x: torch.Tensor) -> torch.Tensor:
-        if name not in self.projections:
-            raise KeyError(f"unknown modality {name!r}; expected one of {self.names}")
+        dim = self.input_dim(name)
+        x = require_shape(x, name=f"observations[{name}].x", stage=_STAGE,
+                          ndim=2, shape=(None, dim))
+        require_finite(x, name=f"observations[{name}].x", stage=_STAGE)
         return self.projections[name](x) + self.embeddings[name]
 
 
