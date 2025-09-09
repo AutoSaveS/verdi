@@ -60,10 +60,13 @@ class FourierFeatures(nn.Module):
 
     def __init__(self, bands: int = 8, out_dim: Optional[int] = None) -> None:
         super().__init__()
+        self.bands = require_positive_int(bands, name="bands", stage=_STAGE)
+        if out_dim is not None:
+            out_dim = require_positive_int(out_dim, name="out_dim", stage=_STAGE)
         self.register_buffer(
-            "frequencies", 2.0 ** torch.arange(bands, dtype=torch.float32)
+            "frequencies", 2.0 ** torch.arange(self.bands, dtype=torch.float32)
         )
-        self.raw_dim = 2 * 2 * bands
+        self.raw_dim = 2 * 2 * self.bands
         self.proj = nn.Linear(self.raw_dim, out_dim) if out_dim is not None else None
 
     @property
@@ -71,6 +74,8 @@ class FourierFeatures(nn.Module):
         return self.proj.out_features if self.proj is not None else self.raw_dim
 
     def forward(self, xy: torch.Tensor) -> torch.Tensor:
+        xy = require_shape(xy, name="xy", stage=_STAGE, ndim=2, shape=(None, 2))
+        require_finite(xy, name="xy", stage=_STAGE)
         scaled = xy.unsqueeze(-1) * self.frequencies  # B x 2 x bands
         features = torch.cat([torch.sin(scaled), torch.cos(scaled)], dim=-1).flatten(start_dim=1)
         return self.proj(features) if self.proj is not None else features
