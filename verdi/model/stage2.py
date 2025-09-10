@@ -168,17 +168,32 @@ class Stage2(nn.Module):
     ) -> None:
         super().__init__()
         self.config = config
-        self.d_model = config.d_model
-        self.d_v = d_v
-        self.d_e = d_e
+        self.d_model = require_positive_int(config.d_model, name="d_model", stage=_STAGE)
+        self.d_v = require_positive_int(d_v, name="d_v", stage=_STAGE)
+        self.d_e = require_positive_int(d_e, name="d_e", stage=_STAGE)
+        if config.query_tokens < 3:
+            raise ModelError(
+                "query_tokens must be at least 3 for the q_V, q_E and q_R queries, "
+                f"got {config.query_tokens}",
+                stage=_STAGE,
+                field="query_tokens",
+                value=config.query_tokens,
+            )
+        if self.d_model % config.heads != 0:
+            raise ModelError(
+                f"d_model {self.d_model} must be divisible by heads {config.heads}",
+                stage=_STAGE,
+                field="d_model",
+                value=(self.d_model, config.heads),
+            )
 
-        self.modalities = ModalityProjection(modality_dims, config.d_model)
-        self.location = FourierFeatures(config.fourier_bands, out_dim=config.d_model)
-        self.staleness = StalenessEmbedding(config.d_model, config.staleness_half_life_days)
+        self.modalities = ModalityProjection(modality_dims, self.d_model)
+        self.location = FourierFeatures(config.fourier_bands, out_dim=self.d_model)
+        self.staleness = StalenessEmbedding(self.d_model, config.staleness_half_life_days)
 
-        self.token_norm = nn.LayerNorm(config.d_model)
+        self.token_norm = nn.LayerNorm(self.d_model)
         encoder_layer = nn.TransformerEncoderLayer(
-            d_model=config.d_model,
+            d_model=self.d_model,
             nhead=config.heads,
             dim_feedforward=config.ffn_dim,
             dropout=config.dropout,
