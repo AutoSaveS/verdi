@@ -207,21 +207,64 @@ class Stage2(nn.Module):
         )
 
         # Learnable state queries, plus the per-token decode head.
-        self.queries = nn.Parameter(torch.randn(config.query_tokens, config.d_model) * 0.02)
-        self.token_head = nn.Linear(config.d_model, config.d_model)
+        self.queries = nn.Parameter(torch.randn(config.query_tokens, self.d_model) * 0.02)
+        self.token_head = nn.Linear(self.d_model, self.d_model)
 
-        self.v_mu = nn.Linear(config.d_model, d_v)
-        self.v_log_var = nn.Linear(config.d_model, d_v)
-        self.e_mu = nn.Linear(config.d_model, d_e)
-        self.e_log_var = nn.Linear(config.d_model, d_e)
-        self.r_head = nn.Sequential(nn.Linear(config.d_model, 1), nn.Sigmoid())
+        self.v_mu = nn.Linear(self.d_model, self.d_v)
+        self.v_log_var = nn.Linear(self.d_model, self.d_v)
+        self.e_mu = nn.Linear(self.d_model, self.d_e)
+        self.e_log_var = nn.Linear(self.d_model, self.d_e)
+        self.r_head = nn.Sequential(nn.Linear(self.d_model, 1), nn.Sigmoid())
 
-        self.text_embed_dim = text_embed_dim
-        if text_embed_dim is not None:
+        self.text_embed_dim = (
+            require_positive_int(text_embed_dim, name="text_embed_dim", stage=_STAGE)
+            if text_embed_dim is not None else None
+        )
+        if self.text_embed_dim is not None:
             # Accepts precomputed embeddings from an external frozen encoder.
-            self.text_proj = nn.Linear(text_embed_dim, config.d_model)
+            self.text_proj = nn.Linear(self.text_embed_dim, self.d_model)
 
     # -- token assembly ----------------------------------------------------
+    def _observation_entries(self, observations) -> List:
+        if isinstance(observations, (str, bytes)):
+            raise ModelError(
+                "observations must be a sequence of (modality, x, xy, age_days) entries",
+                stage=_STAGE,
+                field="observations",
+                value=type(observations).__name__,
+            )
+        try:
+            entries = list(observations)
+        except TypeError:
+            raise ModelError(
+                "observations must be a sequence of (modality, x, xy, age_days) entries",
+                stage=_STAGE,
+                field="observations",
+                value=type(observations).__name__,
+            ) from None
+        if not entries:
+            raise ModelError(
+                "observations must contain at least one (modality, x, xy, age_days) entry",
+                stage=_STAGE,
+                field="observations",
+                value=0,
+            )
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, (tuple, list)) or len(entry) != 4:
+                raise ModelError(
+                    "each observation must be a (modality_name, x_n, xy_n, age_days) tuple",
+                    stage=_STAGE,
+                    field=f"observations[{index}]",
+                    value=type(entry).__name__,
+                )
+            if not isinstance(entry[0], str):
+                raise ModelError(
+                    f"observation modality must be a string, got {type(entry[0]).__name__}",
+                    stage=_STAGE,
+                    field=f"observations[{index}].modality",
+                )
+        return entries
+
     def build_tokens(
         self,
         observations: Sequence[Tuple[str, torch.Tensor, torch.Tensor, torch.Tensor]],
@@ -234,6 +277,8 @@ class Stage2(nn.Module):
         whatever the caller supplies, so an episode with fewer available
         modalities simply produces fewer tokens; no padding is introduced.
         """
+        batch_size = require_positive_int(batch_size, name="batch_size", stage=_STAGE)
+        entries = self._observation_entries(observations)
         tokens = []
         for name, x_n, xy_n, age_days in observations:
             projected = self.modalities(name, x_n)
