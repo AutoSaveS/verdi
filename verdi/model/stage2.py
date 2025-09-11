@@ -356,7 +356,7 @@ class Stage2(nn.Module):
         q_v, q_e, q_r = encoded[:, 0], encoded[:, 1], encoded[:, 2]
         token_out = self.token_head(encoded[:, n_queries:])
 
-        return {
+        out = {
             "v_mu": self.v_mu(q_v),
             "v_log_var": self.v_log_var(q_v),
             "e_mu": self.e_mu(q_e),
@@ -365,6 +365,9 @@ class Stage2(nn.Module):
             "token_out": token_out,
             "tokens": tokens,
         }
+        for key in ("v_mu", "v_log_var", "e_mu", "e_log_var", "r_hat", "token_out"):
+            require_finite(out[key], name=key, stage=_STAGE)
+        return out
 
     def sample_state(self, out: Dict[str, torch.Tensor]) -> Tuple[torch.Tensor, torch.Tensor]:
         """Draw ``V_hat`` and ``E_hat`` from the Gaussian heads.
@@ -372,10 +375,46 @@ class Stage2(nn.Module):
         Uses the mean when gradients are disabled, so evaluation is
         deterministic.
         """
+        if not isinstance(out, Mapping):
+            raise ModelError(
+                "out must be the mapping returned by Stage2.forward",
+                stage=_STAGE,
+                field="out",
+                value=type(out).__name__,
+            )
+        for key in ("v_mu", "v_log_var", "e_mu", "e_log_var"):
+            if key not in out:
+                raise ModelError(
+                    f"out is missing the {key!r} head required for sampling",
+                    stage=_STAGE,
+                    field=key,
+                )
+        v_mu, v_log_var = require_same_shape(
+            out["v_mu"], "v_mu", out["v_log_var"], "v_log_var", stage=_STAGE, ndim=2
+        )
+        e_mu, e_log_var = require_same_shape(
+            out["e_mu"], "e_mu", out["e_log_var"], "e_log_var", stage=_STAGE, ndim=2
+        )
+        require_shape(v_mu, name="v_mu", stage=_STAGE, shape=(None, self.d_v))
+        require_shape(e_mu, name="e_mu", stage=_STAGE, shape=(None, self.d_e))
+        if v_mu.shape[0] != e_mu.shape[0]:
+            raise ModelError(
+                f"e_mu batch size {e_mu.shape[0]} does not match v_mu batch size {v_mu.shape[0]}",
+                stage=_STAGE,
+                field="e_mu",
+                value=tuple(e_mu.shape),
+            )
+        for name, tensor in (
+            ("v_mu", v_mu), ("v_log_var", v_log_var),
+            ("e_mu", e_mu), ("e_log_var", e_log_var),
+        ):
+            require_finite(tensor, name=name, stage=_STAGE)
         if not torch.is_grad_enabled():
-            return out["v_mu"], out["e_mu"]
-        v = out["v_mu"] + torch.exp(0.5 * out["v_log_var"]) * torch.randn_like(out["v_mu"])
-        e = out["e_mu"] + torch.exp(0.5 * out["e_log_var"]) * torch.randn_like(out["e_mu"])
+            return v_mu, e_mu
+        v = v_mu + torch.exp(0.5 * v_log_var) * torch.randn_like(v_mu)
+        e = e_mu + torch.exp(0.5 * e_log_var) * torch.randn_like(e_mu)
+        require_finite(v, name="v_sample", stage=_STAGE)
+        require_finite(e, name="e_sample", stage=_STAGE)
         return v, e
 
     def sigma(self, out: Dict[str, torch.Tensor]) -> torch.Tensor:
