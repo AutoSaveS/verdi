@@ -328,15 +328,29 @@ class Stage2(nn.Module):
 
         if text_embedding is not None:
             if self.text_embed_dim is None:
-                raise ValueError(
+                raise ModelError(
                     "text_embedding was supplied but the model was built without "
-                    "text_embed_dim; declare the embedding dimension explicitly"
+                    "text_embed_dim; declare the embedding dimension explicitly",
+                    stage=_STAGE,
+                    field="text_embedding",
                 )
+            text_embedding = require_shape(
+                text_embedding, name="text_embedding", stage=_STAGE,
+                ndim=2, shape=(batch_size, self.text_embed_dim),
+            )
+            require_finite(text_embedding, name="text_embedding", stage=_STAGE)
             tokens = torch.cat([tokens, self.text_proj(text_embedding).unsqueeze(1)], dim=1)
 
         queries = self.queries.unsqueeze(0).expand(batch_size, -1, -1)
         sequence = torch.cat([queries, tokens], dim=1)
         encoded = self.transformer(sequence)
+        if not bool(torch.isfinite(encoded).all()):
+            raise ModelError(
+                "transformer produced non-finite activations",
+                stage=_STAGE,
+                field="encoded",
+                value=tuple(encoded.shape),
+            )
 
         n_queries = self.config.query_tokens
         q_v, q_e, q_r = encoded[:, 0], encoded[:, 1], encoded[:, 2]
