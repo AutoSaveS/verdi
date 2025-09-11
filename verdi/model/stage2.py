@@ -280,15 +280,29 @@ class Stage2(nn.Module):
         batch_size = require_positive_int(batch_size, name="batch_size", stage=_STAGE)
         entries = self._observation_entries(observations)
         tokens = []
-        for name, x_n, xy_n, age_days in observations:
+        for index, (name, x_n, xy_n, age_days) in enumerate(entries):
+            dim = self.modalities.input_dim(name)
+            x_n = require_shape(
+                x_n, name=f"observations[{index}].x", stage=_STAGE,
+                ndim=2, shape=(batch_size, dim),
+            )
+            xy_n = require_shape(
+                xy_n, name=f"observations[{index}].xy", stage=_STAGE,
+                ndim=2, shape=(batch_size, 2),
+            )
+            age_days = require_shape(
+                age_days, name=f"observations[{index}].age_days", stage=_STAGE,
+                ndim=1, shape=(batch_size,),
+            )
+            require_finite(x_n, name=f"observations[{index}].x", stage=_STAGE)
+            require_finite(xy_n, name=f"observations[{index}].xy", stage=_STAGE)
+            require_finite(age_days, name=f"observations[{index}].age_days", stage=_STAGE)
             projected = self.modalities(name, x_n)
             tokens.append(
                 projected
                 + self.location(xy_n)
                 + self.staleness(age_days)
             )
-        if not tokens:
-            return torch.zeros(batch_size, 0, self.d_model)
         stacked = torch.stack(tokens, dim=1)  # B x N x d_model
         return self.token_norm(stacked)
 
@@ -298,9 +312,20 @@ class Stage2(nn.Module):
         text_embedding: Optional[torch.Tensor] = None,
         batch_size: Optional[int] = None,
     ) -> Dict[str, torch.Tensor]:
+        entries = self._observation_entries(observations)
         if batch_size is None:
-            batch_size = observations[0][1].shape[0] if observations else 1
-        tokens = self.build_tokens(observations, batch_size)
+            first = entries[0][1]
+            first = require_tensor(first, name="observations[0].x", stage=_STAGE)
+            if first.ndim == 0:
+                raise ModelError(
+                    "observations[0].x must carry a batch dimension",
+                    stage=_STAGE,
+                    field="observations[0].x",
+                )
+            batch_size = first.shape[0]
+        batch_size = require_positive_int(batch_size, name="batch_size", stage=_STAGE)
+        tokens = self.build_tokens(entries, batch_size)
+
         if text_embedding is not None:
             if self.text_embed_dim is None:
                 raise ValueError(
