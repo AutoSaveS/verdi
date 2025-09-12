@@ -422,12 +422,35 @@ class Stage2(nn.Module):
 
         The mean standard deviation of the vegetation head.
         """
-        return torch.exp(0.5 * out["v_log_var"]).mean(dim=-1)
+        if not isinstance(out, Mapping) or "v_log_var" not in out:
+            raise ModelError(
+                "out must contain the 'v_log_var' head returned by Stage2.forward",
+                stage=_STAGE,
+                field="v_log_var",
+            )
+        log_var = require_shape(
+            out["v_log_var"], name="v_log_var", stage=_STAGE,
+            ndim=2, shape=(None, self.d_v),
+        )
+        require_finite(log_var, name="v_log_var", stage=_STAGE)
+        return require_finite(
+            torch.exp(0.5 * log_var).mean(dim=-1), name="sigma", stage=_STAGE
+        )
 
 
 def make_mask(batch: int, n_tokens: int, ratio: float = 0.4,
               generator: Optional[torch.Generator] = None) -> torch.Tensor:
     """Boolean mask with ``floor(ratio * n_tokens)`` positions set per row."""
+    batch = require_positive_int(batch, name="batch", stage=_STAGE)
+    n_tokens = require_positive_int(n_tokens, name="n_tokens", stage=_STAGE)
+    ratio = require_unit_interval(ratio, name="ratio", stage=_STAGE)
+    if generator is not None and not isinstance(generator, torch.Generator):
+        raise ModelError(
+            "generator must be a torch.Generator or None",
+            stage=_STAGE,
+            field="generator",
+            value=type(generator).__name__,
+        )
     n_mask = int(ratio * n_tokens)
     mask = torch.zeros(batch, n_tokens, dtype=torch.bool)
     if n_mask == 0:

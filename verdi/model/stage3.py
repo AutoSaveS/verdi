@@ -13,10 +13,16 @@ Section 2.4.3 and Supplementary Section S1.3 (Table S23):
 
 The module returns the prompts. The language model (LLaMA-3-8B with LoRA,
 r = 16, alpha = 32, 4-bit quantization) is configured in ``Stage3Config``.
+
+Attribution vectors must be 2-D with one column per latent factor; a fitted
+:class:`Typology` validates its mixture weights (strictly positive), component
+means and covariances on construction; :func:`compile_context` checks that
+every per-unit vector carries the same non-empty unit count before indexing.
 """
 
 from __future__ import annotations
 
+import numbers
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
