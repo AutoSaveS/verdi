@@ -29,22 +29,79 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import torch
 
-from ..config import LATENT_FACTORS, Stage3Config
+from ..config import COVARIANCE_TYPES, LATENT_FACTORS, Stage3Config
+from ..errors import ModelError
+from .contracts import require_finite, require_positive_int, require_real, require_shape
+
+_STAGE = "stage3"
+
+
+def _as_numpy(value, *, name: str, dtype=None) -> np.ndarray:
+    if isinstance(value, torch.Tensor):
+        value = value.detach().cpu().numpy()
+    return np.asarray(value, dtype=dtype)
+
+
+def _require_cluster(value: object, n_components: int, *, field_name: str = "cluster") -> int:
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise ModelError(
+            f"{field_name} must be an integer index, got {value!r} "
+            f"({type(value).__name__})",
+            stage=_STAGE,
+            field=field_name,
+        )
+    index = int(value)
+    if not 0 <= index < n_components:
+        raise ModelError(
+            f"{field_name} must lie in [0, {n_components}), got {index}",
+            stage=_STAGE,
+            field=field_name,
+            value=index,
+        )
+    return index
 
 
 def factor_attribution(z: torch.Tensor, z_base: torch.Tensor) -> torch.Tensor:
     """Factor attribution ``Phi_i = z_i - z_base(s_i)``."""
-    return z - z_base
+    z, z_base = require_same_shape(
+        z, "z", z_base, "z_base", stage=_STAGE, ndim=2
+    )
+    if z.shape[1] != len(LATENT_FACTORS):
+        raise ModelError(
+            f"attribution vectors must have one column per latent factor "
+            f"({len(LATENT_FACTORS)}), got {z.shape[1]}",
+            stage=_STAGE,
+            field="z",
+            value=tuple(z.shape),
+        )
+    require_finite(z, name="z", stage=_STAGE)
+    require_finite(z_base, name="z_base", stage=_STAGE)
+    phi = z - z_base
+    require_finite(phi, name="phi", stage=_STAGE)
+    return phi
 
 
 def vulnerable_units(r_hat: torch.Tensor, tau_vuln: float = 0.4) -> torch.Tensor:
     """Indices of units below the vulnerability threshold ``tau_vuln``."""
-    return torch.nonzero(r_hat.squeeze(-1) < tau_vuln, as_tuple=False).squeeze(-1)
+    r_hat = require_shape(r_hat, name="r_hat", stage=_STAGE, min_batch=1)
+    if r_hat.ndim not in (1, 2) or (r_hat.ndim == 2 and r_hat.shape[1] != 1):
+        raise ModelError(
+            f"r_hat must have shape (N,) or (N, 1), got {tuple(r_hat.shape)}",
+            stage=_STAGE,
+            field="r_hat",
+            value=tuple(r_hat.shape),
+        )
+    require_finite(r_hat, name="r_hat", stage=_STAGE)
+    tau_vuln = require_real(
+        tau_vuln, name="tau_vuln", stage=_STAGE, minimum=0.0, maximum=1.0
+    )
+    return torch.nonzero(r_hat.reshape(-1) < tau_vuln, as_tuple=False).squeeze(-1)
 
 
 @dataclass
 class Typology:
     """A fitted Gaussian mixture over the attribution vectors."""
+
     weights: np.ndarray
     means: np.ndarray
     covariances: np.ndarray
