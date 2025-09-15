@@ -108,14 +108,130 @@ class Typology:
     n_components: int
     covariance_type: str
 
+    def __post_init__(self) -> None:
+        n_components = require_positive_int(
+            self.n_components, name="n_components", stage=_STAGE
+        )
+        if self.covariance_type not in COVARIANCE_TYPES:
+            raise ModelError(
+                f"covariance_type must be one of {COVARIANCE_TYPES}, "
+                f"got {self.covariance_type!r}",
+                stage=_STAGE,
+                field="covariance_type",
+                value=self.covariance_type,
+            )
+        weights = _as_numpy(self.weights, name="weights", dtype=float)
+        if weights.ndim != 1 or weights.size != n_components:
+            raise ModelError(
+                f"weights must have shape ({n_components},), got {weights.shape}",
+                stage=_STAGE,
+                field="weights",
+                value=tuple(weights.shape),
+            )
+        if not np.all(np.isfinite(weights)):
+            raise ModelError(
+                "component weights must be finite",
+                stage=_STAGE,
+                field="weights",
+            )
+        if np.any(weights <= 0.0):
+            raise ModelError(
+                "component weights must be strictly positive",
+                stage=_STAGE,
+                field="weights",
+                value=weights.tolist(),
+            )
+        if not np.isclose(float(weights.sum()), 1.0, atol=1e-6, rtol=1e-6):
+            raise ModelError(
+                f"component weights must sum to 1, got {float(weights.sum()):g}",
+                stage=_STAGE,
+                field="weights",
+                value=weights.tolist(),
+            )
+        means = _as_numpy(self.means, name="means", dtype=float)
+        if means.ndim != 2 or means.shape[0] != n_components or means.shape[1] == 0:
+            raise ModelError(
+                f"means must have shape ({n_components}, d) with d >= 1, "
+                f"got {means.shape}",
+                stage=_STAGE,
+                field="means",
+                value=tuple(means.shape),
+            )
+        if not np.all(np.isfinite(means)):
+            raise ModelError("component means must be finite", stage=_STAGE, field="means")
+        dim = means.shape[1]
+        covariances = _as_numpy(self.covariances, name="covariances", dtype=float)
+        expected = {
+            "full": (n_components, dim, dim),
+            "tied": (dim, dim),
+            "diag": (n_components, dim),
+            "spherical": (n_components,),
+        }[self.covariance_type]
+        if covariances.shape != expected:
+            raise ModelError(
+                f"covariances for covariance_type={self.covariance_type!r} must "
+                f"have shape {expected}, got {covariances.shape}",
+                stage=_STAGE,
+                field="covariances",
+                value=tuple(covariances.shape),
+            )
+        if not np.all(np.isfinite(covariances)):
+            raise ModelError(
+                "component covariances must be finite",
+                stage=_STAGE,
+                field="covariances",
+            )
+        self.weights = weights
+        self.means = means
+        self.covariances = covariances
+        self.n_components = n_components
+
+    @property
+    def dim(self) -> int:
+        """Dimension of the attribution vectors."""
+        return int(self.means.shape[1])
+
+    def component_covariance(self, cluster: int) -> np.ndarray:
+        """Full covariance matrix of one component, expanded for every type."""
+        cluster = _require_cluster(cluster, self.n_components)
+        dim = self.dim
+        if self.covariance_type == "full":
+            return self.covariances[cluster]
+        if self.covariance_type == "tied":
+            return self.covariances
+        if self.covariance_type == "diag":
+            return np.diag(self.covariances[cluster])
+        return self.covariances[cluster] * np.eye(dim)
+
     def density(self, phi: np.ndarray) -> np.ndarray:
         """Per-component weighted density, shape ``(n_units, n_components)``."""
         from scipy.stats import multivariate_normal
 
-        values = np.asarray(phi, dtype=float)
+        values = _as_numpy(phi, name="phi", dtype=float)
+        if values.ndim != 2 or values.shape[1] != self.dim:
+            raise ModelError(
+                f"phi must have shape (n_units, {self.dim}), got {values.shape}",
+                stage=_STAGE,
+                field="phi",
+                value=tuple(values.shape),
+            )
+        if values.shape[0] == 0:
+            raise ModelError(
+                "phi must contain at least one unit",
+                stage=_STAGE,
+                field="phi",
+                value=tuple(values.shape),
+            )
+        if not np.all(np.isfinite(values)):
+            raise ModelError(
+                "phi contains NaN or infinite values",
+                stage=_STAGE,
+                field="phi",
+                value=tuple(values.shape),
+            )
         scores = []
         for c in range(self.n_components):
-            covariance = self.covariances[c]
+            covariance = self.component_covariance(c)
             scores.append(
                 self.weights[c]
                 * multivariate_normal.pdf(values, mean=self.means[c], cov=covariance)
@@ -133,6 +249,30 @@ class Typology:
         Reported as the number of units per cluster and, when coordinates are
         supplied, the larger side of the bounding box in metres.
         """
+        labels = _as_numpy(labels, name="labels")
+        if labels.ndim != 1 or labels.size == 0:
+            raise ModelError(
+                f"labels must be a non-empty 1-D array, got shape {labels.shape}",
+                stage=_STAGE,
+                field="labels",
+                value=tuple(labels.shape),
+            )
+        xy = None
+        if coordinates is not None:
+            xy = _as_numpy(coordinates, name="coordinates", dtype=float)
+            if xy.ndim != 2 or xy.shape != (labels.size, 2):
+                raise ModelError(
+                    f"coordinates must have shape ({labels.size}, 2), got {xy.shape}",
+                    stage=_STAGE,
+                    field="coordinates",
+                    value=tuple(xy.shape),
+                )
+            if not np.all(np.isfinite(xy)):
+                raise ModelError(
+                    "coordinates contain NaN or infinite values",
+                    stage=_STAGE,
+                    field="coordinates",
+                )
         out: Dict[int, Dict[str, float]] = {}
         for c in range(self.n_components):
             mask = labels == c
