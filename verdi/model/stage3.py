@@ -277,9 +277,8 @@ class Typology:
         for c in range(self.n_components):
             mask = labels == c
             entry = {"n_units": float(mask.sum())}
-            if coordinates is not None and mask.any():
-                xy = np.asarray(coordinates)[mask]
-                entry["extent_m"] = float(max(np.ptp(xy[:, 0]), np.ptp(xy[:, 1])))
+            if xy is not None and mask.any():
+                entry["extent_m"] = float(max(np.ptp(xy[mask, 0]), np.ptp(xy[mask, 1])))
             out[c] = entry
         return out
 
@@ -292,26 +291,92 @@ def fit_typology(phi, config: Stage3Config = Stage3Config(), seed: int = 0) -> T
     """
     from sklearn.mixture import GaussianMixture
 
-    values = phi.detach().cpu().numpy() if isinstance(phi, torch.Tensor) else np.asarray(phi)
+    values = _as_numpy(phi, name="phi", dtype=float)
     if values.ndim != 2:
-        raise ValueError("phi must be a 2-D array of attribution vectors")
+        raise ModelError(
+            f"phi must be a 2-D array of attribution vectors, got shape {values.shape}",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(values.shape),
+        )
+    if values.shape[0] == 0 or values.shape[1] == 0:
+        raise ModelError(
+            "phi must contain at least one unit and one factor",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(values.shape),
+        )
+    if not np.all(np.isfinite(values)):
+        raise ModelError(
+            "phi contains NaN or infinite values",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(values.shape),
+        )
+    if config.covariance_type not in COVARIANCE_TYPES:
+        raise ModelError(
+            f"covariance_type must be one of {COVARIANCE_TYPES}, "
+            f"got {config.covariance_type!r}",
+            stage=_STAGE,
+            field="covariance_type",
+            value=config.covariance_type,
+        )
+    n_units = values.shape[0]
+    n_components = require_positive_int(
+        config.n_clusters, name="n_clusters", stage=_STAGE, minimum=0
+    )
+    seed = require_positive_int(seed, name="seed", stage=_STAGE, minimum=0)
 
-    n_components = config.n_clusters
-    if n_components <= 0:
-        best, best_bic = None, np.inf
-        for k in range(2, min(10, len(values))):
-            model = GaussianMixture(n_components=k, covariance_type=config.covariance_type,
-                                    random_state=seed).fit(values)
-            bic = model.bic(values)
-            if bic < best_bic:
-                best, best_bic = model, bic
-        if best is None:
-            raise ValueError("not enough units to fit a typology")
-        model = best
-    else:
-        model = GaussianMixture(n_components=n_components,
-                                covariance_type=config.covariance_type,
-                                random_state=seed).fit(values)
+    try:
+        if n_components == 0:
+            if n_units <= 2:
+                raise ModelError(
+                    f"not enough units ({n_units}) to fit a typology; need at least 3",
+                    stage=_STAGE,
+                    field="phi",
+                    value=n_units,
+                )
+            best, best_bic = None, np.inf
+            for k in range(2, min(10, n_units)):
+                model = GaussianMixture(
+                    n_components=k,
+                    covariance_type=config.covariance_type,
+                    random_state=seed,
+                ).fit(values)
+                bic = model.bic(values)
+                if bic < best_bic:
+                    best, best_bic = model, bic
+            if best is None:
+                raise ModelError(
+                    "not enough units to fit a typology",
+                    stage=_STAGE,
+                    field="phi",
+                    value=n_units,
+                )
+            model = best
+        else:
+            if n_components > n_units:
+                raise ModelError(
+                    f"n_clusters ({n_components}) cannot exceed the number of "
+                    f"units ({n_units})",
+                    stage=_STAGE,
+                    field="n_clusters",
+                    value=n_components,
+                )
+            model = GaussianMixture(
+                n_components=n_components,
+                covariance_type=config.covariance_type,
+                random_state=seed,
+            ).fit(values)
+    except ModelError:
+        raise
+    except ValueError as exc:
+        raise ModelError(
+            f"failed to fit the Gaussian-mixture typology: {exc}",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(values.shape),
+        ) from exc
 
     return Typology(
         weights=model.weights_,
@@ -331,6 +396,52 @@ class ClusterContext:
     covariance: Sequence[Sequence[float]]
     extent: Dict[str, float]
     units: List[Dict[str, float]] = field(default_factory=list)
+
+
+def _vector(value, *, name: str, n_units: int) -> np.ndarray:
+    array = _as_numpy(value, name=name, dtype=float)
+    if array.ndim == 0 or array.ndim > 2 or (array.ndim == 2 and array.shape[1] != 1):
+        raise ModelError(
+            f"{name} must be a 1-D vector of length {n_units}, got shape {array.shape}",
+            stage=_STAGE,
+            field=name,
+            value=tuple(array.shape),
+        )
+    flat = array.reshape(-1)
+    if flat.size != n_units:
+        raise ModelError(
+            f"{name} has length {flat.size}, expected {n_units} units",
+            stage=_STAGE,
+            field=name,
+            value=tuple(array.shape),
+        )
+    if not np.all(np.isfinite(flat)):
+        raise ModelError(
+            f"{name} contains NaN or infinite values",
+            stage=_STAGE,
+            field=name,
+            value=tuple(array.shape),
+        )
+    return flat
+
+
+def _matrix(value, *, name: str, n_units: int) -> np.ndarray:
+    array = _as_numpy(value, name=name, dtype=float)
+    if array.ndim != 2 or array.shape[0] != n_units or array.shape[1] == 0:
+        raise ModelError(
+            f"{name} must have shape ({n_units}, d) with d >= 1, got {array.shape}",
+            stage=_STAGE,
+            field=name,
+            value=tuple(array.shape),
+        )
+    if not np.all(np.isfinite(array)):
+        raise ModelError(
+            f"{name} contains NaN or infinite values",
+            stage=_STAGE,
+            field=name,
+            value=tuple(array.shape),
+        )
+    return array
 
 
 def compile_context(
