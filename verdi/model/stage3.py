@@ -562,7 +562,7 @@ def compile_context(
         cluster=cluster,
         weight=float(typology.weights[cluster]),
         mean=np.asarray(typology.means[cluster]).tolist(),
-        covariance=np.asarray(typology.covariances[cluster]).tolist(),
+        covariance=typology.component_covariance(cluster).tolist(),
         extent=extent,
         units=units,
     )
@@ -584,12 +584,42 @@ def build_prompt(context: ClusterContext, level: int,
     The output is a plain string so it can be inspected, logged, or handed to
     any model; nothing here calls one.
     """
+    if not isinstance(context, ClusterContext):
+        raise ModelError(
+            "context must be a ClusterContext produced by compile_context",
+            stage=_STAGE,
+            field="context",
+            value=type(context).__name__,
+        )
+    level = require_positive_int(level, name="level", stage=_STAGE)
     if level not in LEVEL_TASKS:
-        raise ValueError(f"level must be one of {sorted(LEVEL_TASKS)}")
+        raise ModelError(
+            f"level must be one of {sorted(LEVEL_TASKS)}, got {level}",
+            stage=_STAGE,
+            field="level",
+            value=level,
+        )
+    weight = require_real(
+        context.weight, name="context.weight", stage=_STAGE, minimum=0.0, maximum=1.0
+    )
+    mean = _as_numpy(context.mean, name="context.mean", dtype=float).reshape(-1)
+    if mean.size != len(LATENT_FACTORS):
+        raise ModelError(
+            f"context.mean must have {len(LATENT_FACTORS)} entries, got {mean.size}",
+            stage=_STAGE,
+            field="context.mean",
+            value=mean.size,
+        )
+    if not np.all(np.isfinite(mean)):
+        raise ModelError(
+            "context.mean contains NaN or infinite values",
+            stage=_STAGE,
+            field="context.mean",
+        )
 
     factor_names = ", ".join(LATENT_FACTORS)
     lines = [
-        f"Cluster {context.cluster} (weight {context.weight:.2f}); extent {context.extent}.",
+        f"Cluster {context.cluster} (weight {weight:.2f}); extent {context.extent}.",
         f"Attribution mean over the {len(LATENT_FACTORS)} factors [{factor_names}]: "
         + ", ".join(f"{value:+.2f}" for value in context.mean),
     ]
