@@ -4,21 +4,28 @@ import numpy as np
 import pytest
 import torch
 
+from verdi.config import Stage3Config
+from verdi.errors import ModelError
 from verdi.model import (
     Stage1,
     Stage2,
+    Typology,
     build_prompt,
     compile_context,
     factor_attribution,
     fit_typology,
     make_mask,
     reasoning_cascade,
+    vulnerable_units,
 )
 from verdi.model.losses import (
     CrossStageConsistency,
     StageOneLoss,
     StageTwoLoss,
     end_to_end_loss,
+    gaussian_nll,
+    kl_to_standard_normal,
+    masked_sensor_loss,
     total_correlation,
 )
 
