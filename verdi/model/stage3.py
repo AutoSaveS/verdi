@@ -461,36 +461,103 @@ def compile_context(
     ``max_units`` caps the per-unit listing so a prompt stays a reasonable
     size; the units kept are the most vulnerable in the cluster.
     """
-    def _array(value):
-        # Flatten trailing singleton dimensions (r_hat and sigma arrive as
-        # (N, 1)) so that indexing below yields scalars, not length-1 arrays.
-        return np.asarray(value.detach().cpu() if isinstance(value, torch.Tensor) else value,
-                          dtype=float).reshape(-1)
+    if not isinstance(typology, Typology):
+        raise ModelError(
+            "typology must be a Typology instance",
+            stage=_STAGE,
+            field="typology",
+            value=type(typology).__name__,
+        )
+    cluster = _require_cluster(cluster, typology.n_components)
+    max_units = require_positive_int(max_units, name="max_units", stage=_STAGE)
 
-    phi_np = np.asarray(phi.detach().cpu() if isinstance(phi, torch.Tensor) else phi, dtype=float)
-    r_np = _array(r_hat)
-    sigma_np = _array(sigma)
-    v_np = np.asarray(v.detach().cpu() if isinstance(v, torch.Tensor) else v, dtype=float)
-    e_np = np.asarray(e.detach().cpu() if isinstance(e, torch.Tensor) else e, dtype=float)
+    phi_np = _as_numpy(phi, name="phi", dtype=float)
+    if phi_np.ndim != 2 or phi_np.shape[1] != typology.dim:
+        raise ModelError(
+            f"phi must have shape (n_units, {typology.dim}), got {phi_np.shape}",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(phi_np.shape),
+        )
+    n_units = phi_np.shape[0]
+    if n_units == 0:
+        raise ModelError(
+            "phi must contain at least one unit",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(phi_np.shape),
+        )
+    if not np.all(np.isfinite(phi_np)):
+        raise ModelError(
+            "phi contains NaN or infinite values",
+            stage=_STAGE,
+            field="phi",
+            value=tuple(phi_np.shape),
+        )
+
+    r_np = _vector(r_hat, name="r_hat", n_units=n_units)
+    sigma_np = _vector(sigma, name="sigma", n_units=n_units)
+    v_np = _matrix(v, name="v", n_units=n_units)
+    e_np = _matrix(e, name="e", n_units=n_units)
+    if isinstance(species, (str, bytes)):
+        raise ModelError(
+            "species must be a sequence of species names, one per unit",
+            stage=_STAGE,
+            field="species",
+            value=type(species).__name__,
+        )
+    try:
+        species_list = list(species)
+    except TypeError:
+        raise ModelError(
+            "species must be a sequence of species names, one per unit",
+            stage=_STAGE,
+            field="species",
+            value=type(species).__name__,
+        ) from None
+    if len(species_list) != n_units:
+        raise ModelError(
+            f"species has {len(species_list)} entries, expected {n_units} units",
+            stage=_STAGE,
+            field="species",
+            value=len(species_list),
+        )
+
+    xy = None
+    if coordinates is not None:
+        xy = _as_numpy(coordinates, name="coordinates", dtype=float)
+        if xy.ndim != 2 or xy.shape != (n_units, 2):
+            raise ModelError(
+                f"coordinates must have shape ({n_units}, 2), got {xy.shape}",
+                stage=_STAGE,
+                field="coordinates",
+                value=tuple(xy.shape),
+            )
+        if not np.all(np.isfinite(xy)):
+            raise ModelError(
+                "coordinates contain NaN or infinite values",
+                stage=_STAGE,
+                field="coordinates",
+            )
 
     labels = typology.assign(phi_np)
     idx = np.flatnonzero(labels == cluster)
     if idx.size:
-        idx = idx[np.argsort(r_np[idx].reshape(-1))][:max_units]
+        idx = idx[np.argsort(r_np[idx])][:max_units]
 
     units = [
         {
             "index": int(i),
             "R": float(r_np[i]),
             "sigma": float(sigma_np[i]),
-            "species": species[int(i)],
+            "species": species_list[int(i)],
             "phi": phi_np[i].tolist(),
             "V": v_np[i].tolist(),
             "E": e_np[i].tolist(),
         }
         for i in idx
     ]
-    extent = typology.extent(labels, coordinates)[cluster]
+    extent = typology.extent(labels, xy)[cluster]
     return ClusterContext(
         cluster=cluster,
         weight=float(typology.weights[cluster]),
