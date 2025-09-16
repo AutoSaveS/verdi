@@ -27,6 +27,7 @@ from verdi.model.losses import (
     kl_to_standard_normal,
     masked_sensor_loss,
     total_correlation,
+    weak_supervision_align,
 )
 
 
@@ -41,11 +42,40 @@ def test_stage1_forward_shapes():
     assert torch.all((out["r_hat"] >= 0) & (out["r_hat"] <= 1))
 
 
+def test_stage1_rejects_shape_batch_and_nonfinite_inputs():
+    model = Stage1(d_v=12, d_e=14)
+    with pytest.raises(ModelError, match=r"v must have shape"):
+        model(torch.randn(4, 11), torch.randn(4, 14))
+    with pytest.raises(ModelError, match="batch size"):
+        model(torch.randn(4, 12), torch.randn(5, 14))
+    with pytest.raises(ModelError, match="at least 1 batch"):
+        model(torch.zeros(0, 12), torch.zeros(0, 14))
+    bad = torch.randn(4, 12)
+    bad[0, 0] = float("nan")
+    with pytest.raises(ModelError, match="NaN"):
+        model(bad, torch.randn(4, 14))
+    with pytest.raises(ModelError, match="d_v"):
+        Stage1(d_v=0, d_e=14)
+
+
 def test_stage1_latent_dict_names_the_six_factors():
     model = Stage1(d_v=12, d_e=14)
     out = model(torch.randn(4, 12), torch.randn(4, 14))
     names = model.latent_dict(out["z"])
     assert list(names) == ["thermal", "water", "wind", "soil", "competition", "residual"]
+
+
+def test_stage1_latent_handoff_shapes():
+    model = Stage1(d_v=12, d_e=14)
+    out = model(torch.randn(4, 12), torch.randn(4, 14))
+    with pytest.raises(ModelError, match=r"z must have shape"):
+        model.latent_dict(torch.randn(3, 5))
+    with pytest.raises(ModelError, match="r_hat must have shape"):
+        model.z_base(out["z"], out["r_hat"][:3], torch.zeros(4, dtype=torch.long))
+    with pytest.raises(ModelError, match="species"):
+        model.z_base(out["z"], out["r_hat"], torch.zeros(3, dtype=torch.long))
+    with pytest.raises(ModelError, match="tau"):
+        model.z_base(out["z"], out["r_hat"], torch.zeros(4, dtype=torch.long), tau=1.5)
 
 
 def test_stage1_loss_terms_are_finite():
@@ -57,6 +87,34 @@ def test_stage1_loss_terms_are_finite():
                                  out["log_var"], out["z"], r_star, out["r_hat"])
     assert torch.isfinite(loss)
     assert {"reconstruction", "kl", "total_correlation", "resilience"} <= set(parts)
+
+
+def test_stage1_loss_weight_and_handoff_guards():
+    with pytest.raises(ModelError, match="lambda_tc"):
+        StageOneLoss(lambda_tc=-1.0)
+    with pytest.raises(ModelError, match="beta"):
+        StageOneLoss(beta=float("nan"))
+    loss = StageOneLoss()
+    with pytest.raises(ModelError, match="beta"):
+        loss.set_beta(-0.5)
+
+    torch.manual_seed(0)
+    model = Stage1(d_v=12, d_e=14)
+    v, e = torch.randn(6, 12), torch.randn(6, 14)
+    out = model(v, e)
+    with pytest.raises(ModelError, match="r_star and r_hat"):
+        loss(v, out["v_hat"], e, out["e_hat"], out["mu"], out["log_var"],
+             out["z"], r_star=torch.rand(6))
+    with pytest.raises(ModelError, match="r_hat must have shape"):
+        loss(v, out["v_hat"], e, out["e_hat"], out["mu"], out["log_var"],
+             out["z"], r_star=torch.rand(6), r_hat=torch.rand(5, 1))
+    with pytest.raises(ModelError, match="pairs"):
+        loss(v, out["v_hat"], e, out["e_hat"], out["mu"], out["log_var"],
+             out["z"], pairs=[torch.tensor([0]), torch.tensor([1])])
+    bad_z = out["z"].clone()
+    bad_z[0, 0] = float("inf")
+    with pytest.raises(ModelError, match="z"):
+        loss(v, out["v_hat"], e, out["e_hat"], out["mu"], out["log_var"], bad_z)
 
 
 def test_total_correlation_detects_correlated_factors():
