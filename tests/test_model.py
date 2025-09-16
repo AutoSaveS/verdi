@@ -1,4 +1,4 @@
-"""Forward-shape checks for Stages 1-3."""
+"""Forward-shape and contract checks for Stages 1-3 and their loss terms."""
 
 import numpy as np
 import pytest

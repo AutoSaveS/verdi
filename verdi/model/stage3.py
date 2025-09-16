@@ -621,9 +621,31 @@ def build_prompt(context: ClusterContext, level: int,
     lines = [
         f"Cluster {context.cluster} (weight {weight:.2f}); extent {context.extent}.",
         f"Attribution mean over the {len(LATENT_FACTORS)} factors [{factor_names}]: "
-        + ", ".join(f"{value:+.2f}" for value in context.mean),
+        + ", ".join(f"{value:+.2f}" for value in mean),
     ]
     for unit in context.units:
+        if not isinstance(unit, dict):
+            raise ModelError(
+                "each context unit must be a mapping with R, sigma, species and phi",
+                stage=_STAGE,
+                field="context.units",
+                value=type(unit).__name__,
+            )
+        for key in ("index", "R", "sigma", "species", "phi"):
+            if key not in unit:
+                raise ModelError(
+                    f"context unit is missing the {key!r} entry",
+                    stage=_STAGE,
+                    field=f"context.units[{key}]",
+                )
+        if len(unit["phi"]) != len(LATENT_FACTORS):
+            raise ModelError(
+                f"unit {unit.get('index')} must carry {len(LATENT_FACTORS)} "
+                f"attribution values, got {len(unit['phi'])}",
+                stage=_STAGE,
+                field="context.units.phi",
+                value=len(unit["phi"]),
+            )
         lines.append(
             f"- unit {unit['index']}: R={unit['R']:.2f}, sigma={unit['sigma']:.2f}, "
             f"species={unit['species']}, attribution="
@@ -648,6 +670,14 @@ def reasoning_cascade(context: ClusterContext, levels: int = 3) -> List[Dict[str
     Returns ``{"level", "prompt"}`` records. The responses themselves are
     produced by the language model outside this function.
     """
+    levels = require_positive_int(levels, name="levels", stage=_STAGE)
+    if levels > max(LEVEL_TASKS):
+        raise ModelError(
+            f"levels must lie in [1, {max(LEVEL_TASKS)}], got {levels}",
+            stage=_STAGE,
+            field="levels",
+            value=levels,
+        )
     out: List[Dict[str, str]] = []
     history: List[str] = []
     for level in range(1, levels + 1):
