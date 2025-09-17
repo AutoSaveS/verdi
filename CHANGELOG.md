@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModelError` in `verdi/errors.py`: the error raised by `verdi.model` when a
+  stage input, handoff tensor or loss violates its contract. It records the
+  `stage`, `field` and observed `value`, derives from `ValueError` so existing
+  guards keep working, and `ModelError.from_problems` aggregates a validation
+  pass. Re-exported from `verdi/__init__.py`.
+- Shared contract helpers in `verdi/model/contracts.py`: `require_tensor`,
+  `require_shape`, `require_same_shape`, `require_batch`, `require_finite`,
+  `require_finite_loss`, `require_positive_int`, `require_real`,
+  `require_unit_interval` and `require_integer_tensor`. They reject wrong
+  ranks/shapes, mismatched batch dimensions, empty batches, NaN or infinite
+  entries, non-integer index tensors and out-of-range scalars before a stage
+  or loss runs.
+- Stage 1, 2 and 3 input contracts: `Stage1` validates feature widths, batch
+  alignment, latent handoffs (`(B, 6)`), species/tau arguments and constructor
+  dimensions; `Stage2` validates its modality table, query count and head
+  divisibility, every `(x_n, xy_n, age_days)` observation, text-embedding
+  width, sampling/sigma handoffs and `make_mask` arguments; `Stage3` validates
+  attribution shapes, vulnerability thresholds, typed-component weights
+  (strictly positive and summing to one), covariance layouts, unit-vector
+  lengths and prompt levels.
+- Loss guards in `verdi/model/losses.py`: Gaussian factor shapes and
+  finiteness, non-empty weak-supervision pair sets with in-range integer
+  indices, boolean masks matching the state shape with at least one valid
+  position (`allow_empty=True` opts into a zero), paired `r_star`/`r_hat` and
+  `z_gt`/`z_sens` handoffs, non-negative finite loss weights and `eta`, and
+  finite-loss checks that raise `ModelError` naming the offending term instead
+  of returning NaN or inf.
+- Regression tests in `tests/test_model.py` for the stage shape/batch/NaN
+  contracts, mask dimensions and empty masks, pair indices, positive typology
+  weights, loss-weight validation and finite-loss guards.
 - `DataError` in `verdi/errors.py`: the error raised by the `verdi.data`
   modules. It records the offending `field`, the rejected `value` and every
   `problem` found in one validation pass, and `DataError.from_problems`
@@ -40,6 +70,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   partition overlap detection and census harmonisation errors.
 
 ### Changed
+
+- `verdi/model/stage1.py`, `stage2.py`, `stage3.py` and `losses.py` now run
+  their contract checks before computation and raise `ModelError` with the
+  stage and field named, instead of surfacing bare shape/broadcast errors,
+  silently skipping empty masks/pair sets, or letting NaN/inf losses reach the
+  optimiser. `verdi/model/stage3.py` supports every declared covariance type
+  (`full`, `tied`, `diag`, `spherical`) through `Typology.component_covariance`
+  and preserves the expanded covariance in `ClusterContext`.
 
 - `verdi/data/schema.py`, `standardize.py`, `grid.py`, `census.py` and
   `partition.py` now raise `DataError` with the offending column or argument
@@ -76,9 +114,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/test_config.py` covering the schema defaults, immutability, split
   ratios, seeds, paths, grid settings, every model/training/metric section,
   aggregated error reporting, the loading helpers and the error hierarchy.
-
-### Changed
-
 - `verdi/config.py` is now the single place where configuration is validated:
   the model sections (`Stage1Config`, `Stage2Config`, `Stage3Config`,
   `TrainingConfig`, `MetricsConfig`) validate their own fields, and `CITIES`
