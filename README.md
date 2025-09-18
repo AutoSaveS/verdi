@@ -57,7 +57,7 @@ flowchart LR
 | Path | Purpose |
 |---|---|
 | `verdi/config.py` | All parameters, their defaults, the typed `Config` and its validation |
-| `verdi/errors.py` | Shared `VerdiError`, `ConfigError` and `DataError` types |
+| `verdi/errors.py` | Shared `VerdiError`, `ConfigError`, `DataError`, `LabelError` and `ModelError` types |
 | `verdi/labels/` | `R*_A`, `R*_B`, `R*_C` and the label-fusion strategies |
 | `verdi/data/` | Census harmonisation, grid construction, exclusion rules, z-scores, spatial partitioning, output schema |
 | `verdi/model/` | Stages 1–3 and their losses |
@@ -167,9 +167,36 @@ except ConfigError as exc:
 | `metrics` | Calibration, bootstrap and threshold settings | paper values |
 
 `verdi/__init__.py` re-exports `Config`, the section configs, `CONFIG`,
-`load_config`, `validate_config`, `CITIES`, `VerdiError` and `ConfigError`; all
-package errors derive from `VerdiError`, so callers can catch one base class.
-The current settings are recorded in [CHANGELOG.md](CHANGELOG.md).
+`load_config`, `validate_config`, `CITIES`, `VerdiError`, `ConfigError` and
+`ModelError`; all package errors derive from `VerdiError`, so callers can
+catch one base class. The current settings are recorded in
+[CHANGELOG.md](CHANGELOG.md).
+
+## Model stages and loss contracts
+
+`verdi/model/` validates each stage's inputs before computing and raises
+`ModelError` (a `ValueError`) naming the stage, field and observed shape:
+
+```python
+from verdi.errors import ModelError
+from verdi.model import Stage1, StageTwoLoss
+
+model = Stage1(d_v=12, d_e=14)
+try:
+    out = model(v, e)        # v: (B, 12), e: (B, 14), both finite
+except ModelError as error:
+    print(error.stage, error.field, error.value)
+```
+
+Stage 1 checks feature widths, batch alignment and `(B, 6)` latent handoffs;
+Stage 2 checks every observation, text-embedding width and sampling handoff;
+Stage 3 checks attribution shapes, positive unit-sum typology weights,
+covariance layouts and context lengths. In `verdi/model/losses.py` masks must
+be boolean with the state shape and at least one valid position
+(`allow_empty=True` permits an empty mask or pair set), pair indices must be
+in range, supervised targets must arrive in pairs, loss weights must be finite
+and non-negative, and a non-finite loss raises `ModelError` instead of
+returning NaN. See [docs/model_reference.md](docs/model_reference.md).
 
 ## Data
 

@@ -57,3 +57,31 @@ log-likelihood of `V_hat ~ N(mu_V, sigma_V)`.
 Both thresholds, the covariance type and the instruction wording are arguments
 with stated defaults. The fine-tuning configuration (LLaMA-3-8B, LoRA rank 16,
 alpha 32, 4-bit GPTQ) is recorded in `Stage3Config`.
+
+## Stage contracts and loss guards
+
+Each stage validates its inputs before computing and raises
+`verdi.errors.ModelError` (a `ValueError`) naming the `stage`, `field` and
+observed shape or value:
+
+* **Stage 1**: `v` and `e` must be 2-D with widths `d_v` and `d_e`, share a
+  non-empty batch, and be finite; latent tensors are `(B, 6)` and match
+  `LATENT_FACTORS`; `z_base` checks `r_hat`, `species` and `tau in [0, 1]`.
+* **Stage 2**: every observation `(x_n, xy_n, age_days)` must match the batch
+  size, declared modality width, `(B, 2)` coordinates and `(B,)` ages, with
+  finite values; an episode needs at least one observation; `text_embedding`
+  must match `(B, text_embed_dim)`; `make_mask` checks `ratio in [0, 1]` and
+  positive dimensions; `sample_state` and `sigma` check the Gaussian heads.
+* **Stage 3**: `phi` is `(N, 6)` and finite; a `Typology` needs strictly
+  positive component weights summing to 1, matching means and covariance
+  layouts for `full`, `tied`, `diag` or `spherical`; `compile_context`
+  requires aligned per-unit vectors; prompt `level` is 1-3 and the cascade
+  length lies in `[1, 3]`.
+
+The loss terms validate shapes, masks and weights before computing. A mask in
+`masked_sensor_loss` must be boolean with the state shape and at least one
+`True` position (`allow_empty=True` opts into a zero); `weak_supervision_align`
+rejects empty or out-of-range index pairs (`allow_empty=True` likewise);
+`r_star`/`r_hat` and `z_gt`/`z_sens` must be supplied in pairs; loss weights
+and `eta` must be finite and non-negative; and every term raises `ModelError`
+if its result is NaN or infinite.
