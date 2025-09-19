@@ -2,12 +2,15 @@
 
 from .metrics import (
     ALIGNMENT_PAIRS,
+    LINKED_PAIRS,
+    UNLINKED_MAX_R2,
     AcceptanceCriteria,
     alignment_indicators,
     c3_gap,
     cmra,
     cmrg,
     cohens_d,
+    cross_modal_pair_checks,
     dci_scores,
     expected_calibration_error,
     mae,
@@ -16,6 +19,7 @@ from .metrics import (
     retention,
     rho_target,
     rmse,
+    safe_ratio,
 )
 
 __all__ = [
