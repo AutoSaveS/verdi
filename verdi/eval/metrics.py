@@ -1,12 +1,124 @@
-"""Evaluation metrics for the VERDI experiments (Tables 5-9; Supplementary Sections S5-S9)."""
+"""Evaluation metrics for the VERDI experiments (Tables 5-9; Supplementary Sections S5-S9).
+
+Validation and degenerate-case policy
+-------------------------------------
+Every helper in this module validates its inputs before computing a score, so
+a malformed call fails where it is made instead of producing a silent ``nan``
+or an off-by-one binned statistic:
+
+* Array arguments must be numeric, non-empty, finite and (where a pair of
+  arrays is consumed) of the same size; a violation raises :class:`ValueError`
+  naming the offending argument. Scalars are accepted only where the metric
+  is defined on scalar summaries and must be real numbers.
+* Probabilities must lie in ``[0, 1]`` and truth/label arrays must hold only
+  ``0``/``1`` values; thresholds and bin counts are range-checked.
+* Zero-division semantics are explicit and consistent: scalar ratios with an
+  undefined denominator (``retention``, ``c3_gap``) and standardised effect
+  sizes with zero spread (``cohens_d``) return ``nan`` rather than ``inf`` or
+  ``0.0``; a constant target passed to :func:`r2_score` scores ``1.0`` for
+  exact predictions and ``0.0`` otherwise, matching the scikit-learn
+  convention; latent dimensions or target factors that receive no weight in
+  :func:`dci_scores` (the "absent class" case) contribute ``0.0`` instead of
+  an undefined entropy. Acceptance helpers treat ``nan`` as "criterion not
+  met".
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
+
+__all__ = [
+    "ALIGNMENT_PAIRS",
+    "AcceptanceCriteria",
+    "LINKED_PAIRS",
+    "UNLINKED_MAX_R2",
+    "alignment_indicators",
+    "c3_gap",
+    "cmra",
+    "cmrg",
+    "cohens_d",
+    "cross_modal_pair_checks",
+    "dci_scores",
+    "expected_calibration_error",
+    "mae",
+    "paired_bootstrap_ci",
+    "r2_score",
+    "retention",
+    "rho_target",
+    "rmse",
+    "safe_ratio",
+]
+
+
+# --------------------------------------------------------------------------
+# Input validation helpers
+# --------------------------------------------------------------------------
+
+def _as_float_array(values: Any, name: str, *, allow_scalar: bool = False) -> np.ndarray:
+    """Coerce ``values`` to a finite float array or raise :class:`ValueError`."""
+    try:
+        array = np.asarray(values, dtype=float)
+    except (TypeError, ValueError) as exc:  # pragma: no cover - defensive
+        raise ValueError(f"{name} must be numeric, got {type(values).__name__}") from exc
+    if array.ndim == 0 and not allow_scalar:
+        raise ValueError(f"{name} must be an array, got the scalar {array.item()!r}")
+    if array.size == 0:
+        raise ValueError(f"{name} is empty")
+    if not np.all(np.isfinite(array)):
+        n_bad = int(np.count_nonzero(~np.isfinite(array)))
+        raise ValueError(f"{name} contains {n_bad} non-finite value(s)")
+    return array
+
+
+def _as_1d_float(values: Any, name: str) -> np.ndarray:
+    """Coerce ``values`` to a flat, non-empty, finite float vector."""
+    return _as_float_array(values, name).ravel()
+
+
+def _as_scalar(value: Any, name: str) -> float:
+    """Coerce ``value`` to a float (non-finite values are returned as-is)."""
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a real number, got {value!r}") from exc
+
+
+def _require_finite_scalar(value: Any, name: str) -> float:
+    """Coerce ``value`` to a finite float or raise :class:`ValueError`."""
+    scalar = _as_scalar(value, name)
+    if not np.isfinite(scalar):
+        raise ValueError(f"{name} must be finite, got {scalar!r}")
+    return scalar
+
+
+def _require_same_size(a: np.ndarray, name_a: str, b: np.ndarray, name_b: str) -> None:
+    if a.size != b.size:
+        raise ValueError(
+            f"{name_a} and {name_b} must have the same number of elements, "
+            f"got {a.shape} and {b.shape}"
+        )
+
+
+def _paired_vectors(a: Any, b: Any, name_a: str = "y_true",
+                    name_b: str = "y_pred") -> Tuple[np.ndarray, np.ndarray]:
+    """Validate two equally sized vectors and return them flattened."""
+    vec_a = _as_1d_float(a, name_a)
+    vec_b = _as_1d_float(b, name_b)
+    _require_same_size(vec_a, name_a, vec_b, name_b)
+    return vec_a, vec_b
+
+
+def _require_finite_true_values(correct: np.ndarray, name: str = "correct") -> None:
+    bad = ~np.isin(correct, (0.0, 1.0))
+    if np.any(bad):
+        example = float(correct[bad][0])
+        raise ValueError(
+            f"{name} must contain only 0/1 (or boolean) values, got {example!r}"
+        )
 
 
 # --------------------------------------------------------------------------
