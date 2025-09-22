@@ -170,13 +170,14 @@ def r2_score(y_true: np.ndarray, y_pred: np.ndarray,
         ss_res = float(np.sum(weights * (true - pred) ** 2))
         ss_tot = float(np.sum(weights * (true - mean) ** 2))
     if ss_tot == 0.0:
-        return float("nan")
-    return 1.0 - ss_res / ss_tot
+        return 1.0 if ss_res == 0.0 else 0.0
+    return float(1.0 - ss_res / ss_tot)
 
 
 def mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Mean absolute error."""
-    return float(np.mean(np.abs(np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float))))
+    true, pred = _paired_vectors(y_true, y_pred)
+    return float(np.mean(np.abs(true - pred)))
 
 
 def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
