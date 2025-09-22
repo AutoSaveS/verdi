@@ -209,13 +209,18 @@ def c3_gap(r2_reference: float, r2_verdi: float) -> float:
     verdi = _as_scalar(r2_verdi, "r2_verdi")
     if not (np.isfinite(reference) and np.isfinite(verdi)):
         return float("nan")
-    return (r2_reference - r2_verdi) / r2_reference
+    return safe_ratio(reference - verdi, reference)
 
 
 def cohens_d(a: np.ndarray, b: np.ndarray, paired: bool = False) -> float:
-    """Cohen's d; the paired form uses the standard deviation of the differences."""
-    a = np.asarray(a, dtype=float)
-    b = np.asarray(b, dtype=float)
+    """Cohen's d; the paired form uses the standard deviation of the differences.
+
+    The paired form requires equally long samples of at least two pairs; the
+    unpaired form requires at least three observations in total. A zero spread
+    yields ``nan`` instead of an infinite effect size.
+    """
+    sample_a = _as_1d_float(a, "a")
+    sample_b = _as_1d_float(b, "b")
     if paired:
         diff = a - b
         sd = diff.std(ddof=1)
