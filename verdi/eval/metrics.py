@@ -196,12 +196,18 @@ def retention(r2_partial: float, r2_full: float) -> float:
     full = _as_scalar(r2_full, "r2_full")
     if not (np.isfinite(partial) and np.isfinite(full)):
         return float("nan")
-    return r2_partial / r2_full
+    return safe_ratio(partial, full)
 
 
 def c3_gap(r2_reference: float, r2_verdi: float) -> float:
-    """Relative gap for acceptance criterion C3, ``(R2_ref - R2_verdi) / R2_ref``."""
-    if r2_reference == 0.0:
+    """Relative gap for acceptance criterion C3, ``(R2_ref - R2_verdi) / R2_ref``.
+
+    Returns ``nan`` when either input is non-finite or the reference R^2 is
+    zero.
+    """
+    reference = _as_scalar(r2_reference, "r2_reference")
+    verdi = _as_scalar(r2_verdi, "r2_verdi")
+    if not (np.isfinite(reference) and np.isfinite(verdi)):
         return float("nan")
     return (r2_reference - r2_verdi) / r2_reference
 
