@@ -125,18 +125,50 @@ def _require_finite_true_values(correct: np.ndarray, name: str = "correct") -> N
 # Prediction metrics
 # --------------------------------------------------------------------------
 
-def r2_score(y_true: np.ndarray, y_pred: np.ndarray, sample_weight: Optional[np.ndarray] = None) -> float:
-    """Coefficient of determination, ``1 - SS_res / SS_tot``."""
-    y_true = np.asarray(y_true, dtype=float)
-    y_pred = np.asarray(y_pred, dtype=float)
-    if sample_weight is not None:
-        w = np.asarray(sample_weight, dtype=float)
-        mean = np.average(y_true, weights=w)
-        ss_res = float(np.sum(w * (y_true - y_pred) ** 2))
-        ss_tot = float(np.sum(w * (y_true - mean) ** 2))
+def safe_ratio(numerator: float, denominator: float, *,
+               default: float = float("nan")) -> float:
+    """Divide ``numerator`` by ``denominator`` with explicit zero-division semantics.
+
+    A non-finite operand or a zero denominator yields ``default`` (``nan`` by
+    default) instead of ``inf`` or a :class:`ZeroDivisionError`.
+    """
+    num = _as_scalar(numerator, "numerator")
+    den = _as_scalar(denominator, "denominator")
+    fallback = _as_scalar(default, "default")
+    if den == 0.0 or not np.isfinite(den) or not np.isfinite(num):
+        return fallback
+    return float(num / den)
+
+
+def r2_score(y_true: np.ndarray, y_pred: np.ndarray,
+             sample_weight: Optional[np.ndarray] = None) -> float:
+    """Coefficient of determination, ``1 - SS_res / SS_tot``.
+
+    Inputs are compared element-wise after flattening, so ``(n,)`` and
+    ``(n, 1)`` predictions are accepted; mismatched sizes raise
+    :class:`ValueError`. ``sample_weight`` must be finite, non-negative and of
+    the same length as ``y_true``, with a positive total weight.
+
+    A constant target (``SS_tot == 0``, including a single observation) has no
+    variance to explain: exact predictions score ``1.0`` and any other
+    prediction scores ``0.0``.
+    """
+    true, pred = _paired_vectors(y_true, y_pred)
+    if sample_weight is None:
+        residuals = true - pred
+        ss_res = float(np.sum(residuals ** 2))
+        ss_tot = float(np.sum((true - true.mean()) ** 2))
     else:
-        ss_res = float(np.sum((y_true - y_pred) ** 2))
-        ss_tot = float(np.sum((y_true - y_true.mean()) ** 2))
+        weights = _as_1d_float(sample_weight, "sample_weight")
+        _require_same_size(weights, "sample_weight", true, "y_true")
+        if np.any(weights < 0.0):
+            raise ValueError("sample_weight must be non-negative")
+        total_weight = float(weights.sum())
+        if total_weight <= 0.0:
+            raise ValueError("sample_weight must have a positive sum")
+        mean = float(np.average(true, weights=weights))
+        ss_res = float(np.sum(weights * (true - pred) ** 2))
+        ss_tot = float(np.sum(weights * (true - mean) ** 2))
     if ss_tot == 0.0:
         return float("nan")
     return 1.0 - ss_res / ss_tot
