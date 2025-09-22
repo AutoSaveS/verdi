@@ -182,13 +182,19 @@ def mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Root mean squared error."""
-    diff = np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float)
-    return float(np.sqrt(np.mean(diff ** 2)))
+    true, pred = _paired_vectors(y_true, y_pred)
+    return float(np.sqrt(np.mean((true - pred) ** 2)))
 
 
 def retention(r2_partial: float, r2_full: float) -> float:
-    """C2 retention, ``R^2_{k=partial} / R^2_{k=6}``."""
-    if r2_full == 0.0 or not np.isfinite(r2_full):
+    """C2 retention, ``R^2_{k=partial} / R^2_{k=6}``.
+
+    Returns ``nan`` when either input is non-finite or the full-model R^2 is
+    zero, because retention is undefined without an explainable variance.
+    """
+    partial = _as_scalar(r2_partial, "r2_partial")
+    full = _as_scalar(r2_full, "r2_full")
+    if not (np.isfinite(partial) and np.isfinite(full)):
         return float("nan")
     return r2_partial / r2_full
 
