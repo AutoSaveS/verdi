@@ -222,17 +222,34 @@ def cohens_d(a: np.ndarray, b: np.ndarray, paired: bool = False) -> float:
     sample_a = _as_1d_float(a, "a")
     sample_b = _as_1d_float(b, "b")
     if paired:
-        diff = a - b
-        sd = diff.std(ddof=1)
-        return float(diff.mean() / sd) if sd > 0 else float("nan")
-    n_a, n_b = len(a), len(b)
-    pooled = np.sqrt(((n_a - 1) * a.var(ddof=1) + (n_b - 1) * b.var(ddof=1)) / (n_a + n_b - 2))
-    return float((a.mean() - b.mean()) / pooled) if pooled > 0 else float("nan")
+        _require_same_size(sample_a, "a", sample_b, "b")
+        if sample_a.size < 2:
+            raise ValueError("paired cohens_d requires at least two pairs")
+        diff = sample_a - sample_b
+        return safe_ratio(float(diff.mean()), float(diff.std(ddof=1)))
+    if sample_a.size + sample_b.size < 3:
+        raise ValueError("unpaired cohens_d requires at least three observations in total")
+    var_a = float(sample_a.var(ddof=1)) if sample_a.size > 1 else 0.0
+    var_b = float(sample_b.var(ddof=1)) if sample_b.size > 1 else 0.0
+    dof = sample_a.size + sample_b.size - 2
+    pooled = float(np.sqrt(((sample_a.size - 1) * var_a + (sample_b.size - 1) * var_b) / dof))
+    return safe_ratio(float(sample_a.mean() - sample_b.mean()), pooled)
 
 
 def paired_bootstrap_ci(a: np.ndarray, b: np.ndarray, n: int = 10_000,
                         level: float = 0.95, seed: int = 0) -> Tuple[float, float]:
-    """Percentile bootstrap interval for the mean paired difference."""
+    """Percentile bootstrap interval for the mean paired difference.
+
+    ``n`` must be a positive integer and ``level`` must lie strictly between
+    ``0`` and ``1``; the paired samples must be finite, non-empty and equally
+    long.
+    """
+    sample_a, sample_b = _paired_vectors(a, b, "a", "b")
+    if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or int(n) < 1:
+        raise ValueError(f"n must be a positive integer, got {n!r}")
+    level = _require_finite_scalar(level, "level")
+    if not 0.0 < level < 1.0:
+        raise ValueError(f"level must lie strictly between 0 and 1, got {level!r}")
     rng = np.random.default_rng(seed)
     diff = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
     draws = rng.choice(diff, size=(n, diff.size), replace=True).mean(axis=1)
