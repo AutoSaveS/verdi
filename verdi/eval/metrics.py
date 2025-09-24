@@ -334,14 +334,25 @@ LINKED_PAIRS: Dict[Tuple[str, str], float] = {
 UNLINKED_MAX_R2 = 0.15
 
 
-def cross_modal_pair_checks(r2: Dict[Tuple[str, str], float],
-                            unlinked: Sequence[Tuple[str, str]] = (("m3", "m6"),)) -> Dict[str, bool]:
+def cross_modal_pair_checks(
+    r2: Dict[Tuple[str, str], float],
+    unlinked: Sequence[Tuple[str, str]] = (("m3", "m6"),),
+    *,
+    thresholds: Optional[Mapping[Tuple[str, str], float]] = None,
+    unlinked_max: Optional[float] = None,
+) -> Dict[str, bool]:
     """Check reconstruction R^2 of selected modality pairs (Supplementary Section S6.2).
 
     ``r2`` maps an (i, j) pair of the 6 x 6 cross-modal matrix to its R^2; the
-    order of a pair does not matter. Linked pairs pass when R^2 exceeds the
-    threshold in :data:`LINKED_PAIRS`; ``unlinked`` pairs pass when R^2 is
-    below :data:`UNLINKED_MAX_R2`.
+    order of a pair does not matter. Linked pairs pass when R^2 is *strictly*
+    greater than the threshold in :data:`LINKED_PAIRS`; ``unlinked`` pairs pass
+    when R^2 is *strictly* below :data:`UNLINKED_MAX_R2`, so a value exactly on
+    a threshold fails. ``thresholds`` and ``unlinked_max`` override the module
+    defaults for sensitivity analyses.
+
+    Raises :class:`KeyError` when a required pair is absent from ``r2`` and
+    :class:`ValueError` for non-finite R^2 values or thresholds, malformed
+    pairs, or a pair declared both linked and unlinked.
     """
     def lookup(pair: Tuple[str, str]) -> float:
         if pair in r2:
