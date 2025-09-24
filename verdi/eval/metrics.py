@@ -280,8 +280,15 @@ def cmra(stage1, v: torch.Tensor, e: torch.Tensor) -> float:
 
     Decodes ``V_hat_cross`` from a latent encoded through the environmental
     branch only (and symmetrically for ``E``), reporting mean R^2 over the two
-    directions. ``stage1`` is a :class:`verdi.model.Stage1`.
+    directions. ``stage1`` is a :class:`verdi.model.Stage1`. Both modalities
+    must be non-empty, finite, batched tensors sharing a batch dimension.
     """
+    v = _require_torch_batch(v, "v")
+    e = _require_torch_batch(e, "e")
+    if v.shape[0] != e.shape[0]:
+        raise ValueError(
+            f"v and e must share a batch dimension, got {tuple(v.shape)} and {tuple(e.shape)}"
+        )
     scores = []
     with torch.no_grad():
         h_e = stage1.encoder_e(e).unsqueeze(1)
