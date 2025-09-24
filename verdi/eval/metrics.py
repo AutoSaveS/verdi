@@ -354,12 +354,43 @@ def cross_modal_pair_checks(
     :class:`ValueError` for non-finite R^2 values or thresholds, malformed
     pairs, or a pair declared both linked and unlinked.
     """
+    linked: Dict[Tuple[str, str], float] = dict(LINKED_PAIRS if thresholds is None else thresholds)
+    if not linked:
+        raise ValueError("at least one linked pair threshold is required")
+    resolved_linked: Dict[Tuple[str, str], float] = {}
+    for pair, threshold in linked.items():
+        if len(tuple(pair)) != 2:
+            raise ValueError(f"linked pair {pair!r} must name exactly two modalities")
+        key = (str(pair[0]), str(pair[1]))
+        resolved_linked[key] = _require_finite_scalar(
+            threshold, f"thresholds[{key[0]}-{key[1]}]"
+        )
+
+    max_unlinked = _require_finite_scalar(
+        UNLINKED_MAX_R2 if unlinked_max is None else unlinked_max, "unlinked_max"
+    )
+    unlinked_pairs: list[Tuple[str, str]] = []
+    for pair in unlinked:
+        if len(tuple(pair)) != 2:
+            raise ValueError(f"unlinked pair {pair!r} must name exactly two modalities")
+        key = (str(pair[0]), str(pair[1]))
+        if key in resolved_linked or key[::-1] in resolved_linked:
+            raise ValueError(f"pair {key} cannot be both linked and unlinked")
+        unlinked_pairs.append(key)
+
     def lookup(pair: Tuple[str, str]) -> float:
         if pair in r2:
-            return float(r2[pair])
-        if pair[::-1] in r2:
-            return float(r2[pair[::-1]])
-        raise KeyError(f"no reconstruction R^2 for pair {pair}")
+            raw = r2[pair]
+        elif pair[::-1] in r2:
+            raw = r2[pair[::-1]]
+        else:
+            raise KeyError(f"no reconstruction R^2 for pair {pair}")
+        value = _as_scalar(raw, f"r2[{pair[0]}-{pair[1]}]")
+        if not np.isfinite(value):
+            raise ValueError(
+                f"reconstruction R^2 for pair {pair[0]}-{pair[1]} must be finite, got {value!r}"
+            )
+        return value
 
     out = {f"{i}-{j}": lookup((i, j)) > t for (i, j), t in LINKED_PAIRS.items()}
     out.update({f"{i}-{j}": lookup((i, j)) < UNLINKED_MAX_R2 for i, j in unlinked})
