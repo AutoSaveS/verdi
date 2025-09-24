@@ -311,9 +311,14 @@ def cmrg(r2_pretrained: float, r2_scratch: float) -> float:
     """Cross-modal reconstruction gain, ``R^2_pretrained - R^2_scratch``.
 
     Pass the means over the off-diagonal entries of the 6 x 6 cross-modal
-    matrix to obtain the reported summary.
+    matrix to obtain the reported summary. Non-finite inputs propagate to
+    ``nan`` because a gain over an undefined R^2 is undefined.
     """
-    return float(r2_pretrained - r2_scratch)
+    pretrained = _as_scalar(r2_pretrained, "r2_pretrained")
+    scratch = _as_scalar(r2_scratch, "r2_scratch")
+    if not (np.isfinite(pretrained) and np.isfinite(scratch)):
+        return float("nan")
+    return float(pretrained - scratch)
 
 
 #: Modality pairs with an expected physical link, each with the minimum
