@@ -251,16 +251,29 @@ def paired_bootstrap_ci(a: np.ndarray, b: np.ndarray, n: int = 10_000,
     if not 0.0 < level < 1.0:
         raise ValueError(f"level must lie strictly between 0 and 1, got {level!r}")
     rng = np.random.default_rng(seed)
-    diff = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    draws = rng.choice(diff, size=(n, diff.size), replace=True).mean(axis=1)
-    lo = float(np.quantile(draws, (1 - level) / 2))
-    hi = float(np.quantile(draws, 1 - (1 - level) / 2))
+    diff = sample_a - sample_b
+    draws = rng.choice(diff, size=(int(n), diff.size), replace=True).mean(axis=1)
+    lo = float(np.quantile(draws, (1.0 - level) / 2.0))
+    hi = float(np.quantile(draws, 1.0 - (1.0 - level) / 2.0))
     return lo, hi
 
 
 # --------------------------------------------------------------------------
 # Representation metrics
 # --------------------------------------------------------------------------
+
+def _require_torch_batch(tensor: Any, name: str) -> torch.Tensor:
+    """Validate a non-empty, finite torch batch tensor."""
+    if not torch.is_tensor(tensor):
+        raise ValueError(f"{name} must be a torch.Tensor, got {type(tensor).__name__}")
+    if tensor.ndim == 0:
+        raise ValueError(f"{name} must be a batched tensor, got a scalar")
+    if tensor.numel() == 0:
+        raise ValueError(f"{name} is empty (shape {tuple(tensor.shape)})")
+    if not bool(torch.isfinite(tensor).all()):
+        raise ValueError(f"{name} contains non-finite values")
+    return tensor
+
 
 def cmra(stage1, v: torch.Tensor, e: torch.Tensor) -> float:
     """Cross-modal reconstruction accuracy.
