@@ -475,10 +475,10 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
         model = Lasso(alpha=alpha).fit(factors, column)
         importance[:, j] = np.abs(model.coef_)
         pred = model.predict(factors)
-        score = r2_score(targets[:, j], pred)
+        score = r2_score(column, pred)
         r2_per_target[j] = float(np.clip(score, 0.0, 1.0)) if np.isfinite(score) else 0.0
 
-    informativeness = float(np.mean(r2_per_target)) if n_targets else 0.0
+    informativeness = float(np.mean(r2_per_target))
     total_importance = float(importance.sum())
     if total_importance == 0.0:
         return {
