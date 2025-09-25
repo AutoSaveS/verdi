@@ -452,11 +452,27 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
         )
     n_samples, n_latent = factors.shape
     n_targets = targets.shape[1]
+    if n_samples < 2:
+        raise ValueError(f"dci_scores needs at least two samples, got {n_samples}")
+    if n_latent < 1 or n_targets < 1:
+        raise ValueError(
+            f"dci_scores needs at least one latent factor and one target, "
+            f"got factors={factors.shape} and targets={targets.shape}"
+        )
+    alpha = _require_finite_scalar(alpha, "alpha")
+    if alpha <= 0.0:
+        raise ValueError(f"alpha must be a positive Lasso penalty, got {alpha!r}")
+
     importance = np.zeros((n_latent, n_targets), dtype=float)
     r2_per_target = np.zeros(n_targets, dtype=float)
 
     for j in range(n_targets):
-        model = Lasso(alpha=alpha).fit(factors, targets[:, j])
+        column = targets[:, j]
+        if float(np.ptp(column)) == 0.0:
+            # A constant target has no variance to explain: no Lasso weight and
+            # no informative R^2 (the "absent class" convention of this module).
+            continue
+        model = Lasso(alpha=alpha).fit(factors, column)
         importance[:, j] = np.abs(model.coef_)
         pred = model.predict(factors)
         score = r2_score(targets[:, j], pred)
