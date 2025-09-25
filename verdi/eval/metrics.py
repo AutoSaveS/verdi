@@ -481,40 +481,20 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
     informativeness = float(np.mean(r2_per_target))
     total_importance = float(importance.sum())
     if total_importance == 0.0:
-        return {
-            "disentanglement": 0.0,
-            "completeness": 0.0,
-            "informativeness": informativeness,
-            "mean": float(np.mean([0.0, 0.0, informativeness])),
-        }
-
-    row_sums = importance.sum(axis=1)
-    disent_per_dim = np.zeros(n_latent, dtype=float)
-    for i in range(n_latent):
-        if row_sums[i] <= 0.0:
-            continue
-        if n_targets <= 1:
-            disent_per_dim[i] = 1.0
-        else:
-            p = importance[i] / row_sums[i]
-            nz = p > 0.0
-            entropy = -float(np.sum(p[nz] * np.log(p[nz])) / np.log(n_targets))
-            disent_per_dim[i] = float(np.clip(1.0 - entropy, 0.0, 1.0))
-    disentanglement = float(np.sum((row_sums / total_importance) * disent_per_dim))
-
-    col_sums = importance.sum(axis=0)
-    comp_per_target = np.zeros(n_targets, dtype=float)
-    for j in range(n_targets):
-        if col_sums[j] <= 0.0:
-            continue
-        if n_latent <= 1:
-            comp_per_target[j] = 1.0
-        else:
-            p = importance[:, j] / col_sums[j]
-            nz = p > 0.0
-            entropy = -float(np.sum(p[nz] * np.log(p[nz])) / np.log(n_latent))
-            comp_per_target[j] = float(np.clip(1.0 - entropy, 0.0, 1.0))
-    completeness = float(np.mean(comp_per_target))
+        disentanglement = 0.0
+        completeness = 0.0
+    else:
+        row_sums = importance.sum(axis=1)
+        disent_per_dim = np.array(
+            [_distribution_score(importance[i], n_targets) for i in range(n_latent)],
+            dtype=float,
+        )
+        disentanglement = float(np.sum((row_sums / total_importance) * disent_per_dim))
+        comp_per_target = np.array(
+            [_distribution_score(importance[:, j], n_latent) for j in range(n_targets)],
+            dtype=float,
+        )
+        completeness = float(np.mean(comp_per_target))
 
     return {
         "disentanglement": disentanglement,
@@ -539,6 +519,10 @@ def alignment_indicators(variables: Mapping[str, np.ndarray],
                          eps: float = 1e-6) -> Dict[str, np.ndarray]:
     """Derive the five target alignment indicators of Supplementary Table S16
     from raw schema columns, or pass through already computed indicators.
+
+    Each consumed variable must be a finite, non-empty array; the two columns a
+    derived indicator combines must share a shape. ``eps`` must be a positive
+    finite floor used to guard the ``wind_speed_ms / sky_view_factor`` ratio.
     """
     out: Dict[str, np.ndarray] = {}
     if "lst_mean_K" in variables:
