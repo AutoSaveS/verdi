@@ -428,12 +428,29 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
       relative latent importance ``rho_i``;
     * ``completeness``: mean ``1 - H_D(P_{.,j})`` over target factors ``j``;
     * ``informativeness``: mean clipped ``R^2`` in ``[0, 1]`` across targets.
+
+    ``factors`` must be a finite ``(n_samples, n_latent)`` matrix and
+    ``targets`` a finite ``(n_samples, n_targets)`` matrix sharing the sample
+    axis, with at least two samples, one latent dimension and one target;
+    ``alpha`` must be a positive finite Lasso penalty. A latent dimension with
+    no Lasso weight (or a target factor explained by none) contributes ``0.0``
+    to the relevant score, and a constant target column contributes ``0.0`` to
+    informativeness instead of an undefined R^2.
     """
     from sklearn.linear_model import Lasso
 
-    factors = np.asarray(factors, dtype=float)
-    targets = np.asarray(targets, dtype=float)
-    n_latent = factors.shape[1]
+    factors = _as_float_array(factors, "factors")
+    targets = _as_float_array(targets, "targets")
+    if factors.ndim != 2:
+        raise ValueError(f"factors must be 2-D (n_samples, n_latent), got shape {factors.shape}")
+    if targets.ndim != 2:
+        raise ValueError(f"targets must be 2-D (n_samples, n_targets), got shape {targets.shape}")
+    if factors.shape[0] != targets.shape[0]:
+        raise ValueError(
+            "factors and targets must share the sample axis, "
+            f"got {factors.shape[0]} and {targets.shape[0]} rows"
+        )
+    n_samples, n_latent = factors.shape
     n_targets = targets.shape[1]
     importance = np.zeros((n_latent, n_targets), dtype=float)
     r2_per_target = np.zeros(n_targets, dtype=float)
