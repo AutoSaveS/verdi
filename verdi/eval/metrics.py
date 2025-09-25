@@ -392,9 +392,29 @@ def cross_modal_pair_checks(
             )
         return value
 
-    out = {f"{i}-{j}": lookup((i, j)) > t for (i, j), t in LINKED_PAIRS.items()}
-    out.update({f"{i}-{j}": lookup((i, j)) < UNLINKED_MAX_R2 for i, j in unlinked})
+    out = {
+        f"{i}-{j}": lookup((i, j)) > threshold
+        for (i, j), threshold in resolved_linked.items()
+    }
+    out.update({f"{i}-{j}": lookup((i, j)) < max_unlinked for i, j in unlinked_pairs})
     return out
+
+
+def _distribution_score(weights: np.ndarray, n_components: int) -> float:
+    """``1 - H(p) / log(n_components)`` for a non-negative weight vector.
+
+    A component that received no weight at all (an "absent class") scores
+    ``0.0``; a single component is perfectly concentrated and scores ``1.0``.
+    """
+    total = float(weights.sum())
+    if total <= 0.0:
+        return 0.0
+    if n_components <= 1:
+        return 1.0
+    p = weights / total
+    nonzero = p > 0.0
+    entropy = -float(np.sum(p[nonzero] * np.log(p[nonzero])) / np.log(n_components))
+    return float(np.clip(1.0 - entropy, 0.0, 1.0))
 
 
 def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) -> Dict[str, float]:
