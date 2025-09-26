@@ -524,17 +524,24 @@ def alignment_indicators(variables: Mapping[str, np.ndarray],
     derived indicator combines must share a shape. ``eps`` must be a positive
     finite floor used to guard the ``wind_speed_ms / sky_view_factor`` ratio.
     """
-    out: Dict[str, np.ndarray] = {}
-    if "lst_mean_K" in variables:
-        out["lst_mean_K"] = np.asarray(variables["lst_mean_K"], dtype=float)
-
-    if "soil_moisture_proxy" in variables:
-        out["soil_moisture_proxy"] = np.asarray(variables["soil_moisture_proxy"], dtype=float)
-    elif "soil_oc_g_kg" in variables and "soil_clay_pct" in variables:
-        out["soil_moisture_proxy"] = (
-            np.asarray(variables["soil_oc_g_kg"], dtype=float)
-            * np.asarray(variables["soil_clay_pct"], dtype=float)
+    if not isinstance(variables, Mapping):
+        raise TypeError(
+            f"variables must be a mapping of column name to array, got {type(variables).__name__}"
         )
+    eps = _require_finite_scalar(eps, "eps")
+    if eps <= 0.0:
+        raise ValueError(f"eps must be a positive floor, got {eps!r}")
+
+    def column(name: str) -> Optional[np.ndarray]:
+        if name not in variables:
+            return None
+        return _as_float_array(variables[name], name)
+
+    def require_same_shape(name_a: str, a: np.ndarray, name_b: str, b: np.ndarray) -> None:
+        if a.shape != b.shape:
+            raise ValueError(
+                f"{name_a} and {name_b} must have the same shape, got {a.shape} and {b.shape}"
+            )
 
     if "wind_exposure" in variables:
         out["wind_exposure"] = np.asarray(variables["wind_exposure"], dtype=float)
