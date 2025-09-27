@@ -543,27 +543,47 @@ def alignment_indicators(variables: Mapping[str, np.ndarray],
                 f"{name_a} and {name_b} must have the same shape, got {a.shape} and {b.shape}"
             )
 
-    if "wind_exposure" in variables:
-        out["wind_exposure"] = np.asarray(variables["wind_exposure"], dtype=float)
-    elif "wind_speed_ms" in variables and "sky_view_factor" in variables:
-        svf = np.maximum(np.asarray(variables["sky_view_factor"], dtype=float), eps)
-        out["wind_exposure"] = np.asarray(variables["wind_speed_ms"], dtype=float) / svf
+    out: Dict[str, np.ndarray] = {}
 
-    if "soil_quality" in variables:
-        out["soil_quality"] = np.asarray(variables["soil_quality"], dtype=float)
-    elif "soil_oc_g_kg" in variables and "soil_clay_pct" in variables:
-        out["soil_quality"] = (
-            np.asarray(variables["soil_oc_g_kg"], dtype=float)
-            + np.asarray(variables["soil_clay_pct"], dtype=float)
-        )
+    lst = column("lst_mean_K")
+    if lst is not None:
+        out["lst_mean_K"] = lst
 
-    if "canopy_competition" in variables:
-        out["canopy_competition"] = np.asarray(variables["canopy_competition"], dtype=float)
-    elif "planting_density" in variables and "canopy_cover_ratio" in variables:
-        out["canopy_competition"] = (
-            np.asarray(variables["planting_density"], dtype=float)
-            * np.asarray(variables["canopy_cover_ratio"], dtype=float)
-        )
+    soil_oc = column("soil_oc_g_kg")
+    soil_clay = column("soil_clay_pct")
+
+    moisture = column("soil_moisture_proxy")
+    if moisture is not None:
+        out["soil_moisture_proxy"] = moisture
+    elif soil_oc is not None and soil_clay is not None:
+        require_same_shape("soil_oc_g_kg", soil_oc, "soil_clay_pct", soil_clay)
+        out["soil_moisture_proxy"] = soil_oc * soil_clay
+
+    wind_exposure = column("wind_exposure")
+    wind_speed = column("wind_speed_ms")
+    sky_view = column("sky_view_factor")
+    if wind_exposure is not None:
+        out["wind_exposure"] = wind_exposure
+    elif wind_speed is not None and sky_view is not None:
+        require_same_shape("wind_speed_ms", wind_speed, "sky_view_factor", sky_view)
+        out["wind_exposure"] = wind_speed / np.maximum(sky_view, eps)
+
+    soil_quality = column("soil_quality")
+    if soil_quality is not None:
+        out["soil_quality"] = soil_quality
+    elif soil_oc is not None and soil_clay is not None:
+        require_same_shape("soil_oc_g_kg", soil_oc, "soil_clay_pct", soil_clay)
+        out["soil_quality"] = soil_oc + soil_clay
+
+    canopy_competition = column("canopy_competition")
+    planting_density = column("planting_density")
+    canopy_cover = column("canopy_cover_ratio")
+    if canopy_competition is not None:
+        out["canopy_competition"] = canopy_competition
+    elif planting_density is not None and canopy_cover is not None:
+        require_same_shape("planting_density", planting_density, "canopy_cover_ratio", canopy_cover)
+        out["canopy_competition"] = planting_density * canopy_cover
+
     return out
 
 
