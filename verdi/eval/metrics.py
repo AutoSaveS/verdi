@@ -594,10 +594,18 @@ def rho_target(latent: Mapping[str, np.ndarray],
     ``indicators`` may supply either the five indicator keys in
     :data:`ALIGNMENT_PAIRS` or the raw ``V``/``E`` columns from which
     :func:`alignment_indicators` derives them (Supplementary Table S16). Any
-    absent factor or indicator raises ``KeyError`` rather than being dropped.
+    absent factor or indicator raises ``KeyError`` rather than being dropped; a
+    length mismatch between a factor and its indicator raises
+    :class:`ValueError`. Factors with fewer than two observations or a constant
+    series cannot define a rank correlation and are skipped, so a ``nan`` result
+    means every pair was degenerate.
     """
     from scipy.stats import spearmanr
 
+    if not isinstance(latent, Mapping):
+        raise TypeError(
+            f"latent must be a mapping of factor name to array, got {type(latent).__name__}"
+        )
     resolved = alignment_indicators(indicators)
     values = []
     for latent_name, indicator_name in ALIGNMENT_PAIRS:
