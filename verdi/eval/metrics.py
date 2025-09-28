@@ -616,7 +616,14 @@ def rho_target(latent: Mapping[str, np.ndarray],
                 f"indicator {indicator_name!r} is missing (supply it directly or "
                 "provide its constituent V/E columns; see Supplementary Table S16)"
             )
-        rho, _ = spearmanr(latent[latent_name], resolved[indicator_name])
+        latent_values = _as_1d_float(latent[latent_name], f"latent[{latent_name!r}]")
+        indicator_values = resolved[indicator_name].ravel()
+        _require_same_size(
+            latent_values, f"latent[{latent_name!r}]", indicator_values, f"indicator[{indicator_name!r}]"
+        )
+        if latent_values.size < 2:
+            continue
+        rho, _ = spearmanr(latent_values, indicator_values)
         if np.isfinite(rho):
             values.append(abs(float(rho)))
     return float(np.mean(values)) if values else float("nan")
@@ -632,6 +639,13 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
 
     ``ECE = sum_b (|B_b| / N) |acc(B_b) - conf(B_b)|``; the acceptance
     threshold is ``ECE < 0.10`` per city under P3 (Supplementary Section S6.2).
+
+    ``probabilities`` must be finite values in ``[0, 1]``, ``correct`` must hold
+    only ``0``/``1`` (or boolean) outcomes of the same length, and ``n_bins``
+    must be a positive integer. The lowest bin is closed on both sides, so
+    predictions of exactly ``0.0`` are counted and the bin masses sum to one.
+    Empty bins are skipped; empty inputs raise :class:`ValueError` rather than
+    returning ``nan``.
     """
     probabilities = np.asarray(probabilities, dtype=float).ravel()
     correct = np.asarray(correct, dtype=float).ravel()
