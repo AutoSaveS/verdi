@@ -647,12 +647,19 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
     Empty bins are skipped; empty inputs raise :class:`ValueError` rather than
     returning ``nan``.
     """
-    probabilities = np.asarray(probabilities, dtype=float).ravel()
-    correct = np.asarray(correct, dtype=float).ravel()
-    if probabilities.size == 0:
-        return float("nan")
+    probs = _as_1d_float(probabilities, "probabilities")
+    truth = _as_1d_float(correct, "correct")
+    _require_same_size(probs, "probabilities", truth, "correct")
+    if isinstance(n_bins, bool) or not isinstance(n_bins, (int, np.integer)) or int(n_bins) < 1:
+        raise ValueError(f"n_bins must be a positive integer, got {n_bins!r}")
+    n_bins = int(n_bins)
+    if np.any((probs < 0.0) | (probs > 1.0)):
+        worst = float(probs[(probs < 0.0) | (probs > 1.0)][0])
+        raise ValueError(f"probabilities must lie in [0, 1], got {worst!r}")
+    _require_finite_true_values(truth, "correct")
+
     edges = np.linspace(0.0, 1.0, n_bins + 1)
-    total = probabilities.size
+    total = probs.size
     ece = 0.0
     for lower, upper in zip(edges[:-1], edges[1:]):
         mask = (probabilities > lower) & (probabilities <= upper)
