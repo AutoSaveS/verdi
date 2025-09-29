@@ -680,11 +680,39 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
 
 @dataclass
 class AcceptanceCriteria:
-    """Acceptance criteria C1-C3 (Tables 5-7)."""
+    """Acceptance criteria C1-C3 (Tables 5-7).
+
+    Thresholds are validated on construction: every threshold must be finite
+    and non-negative and ``alpha`` must lie strictly between ``0`` and ``1``.
+    The criterion helpers return ``False`` when the statistic they are given is
+    non-finite, so ``nan`` never satisfies a criterion.
+    """
     retention_threshold: float = 0.80      # C2
     c3_gap_threshold: float = 0.05         # C3
     alpha: float = 0.01                    # p < 0.01
     min_effect_size: float = 0.5           # d > 0.5
+
+    def __post_init__(self) -> None:
+        self.retention_threshold = self._require_non_negative(
+            self.retention_threshold, "retention_threshold"
+        )
+        self.c3_gap_threshold = self._require_non_negative(
+            self.c3_gap_threshold, "c3_gap_threshold"
+        )
+        self.min_effect_size = self._require_non_negative(
+            self.min_effect_size, "min_effect_size"
+        )
+        alpha = _require_finite_scalar(self.alpha, "alpha")
+        if not 0.0 < alpha < 1.0:
+            raise ValueError(f"alpha must lie strictly between 0 and 1, got {alpha!r}")
+        self.alpha = alpha
+
+    @staticmethod
+    def _require_non_negative(value: Any, name: str) -> float:
+        scalar = _require_finite_scalar(value, name)
+        if scalar < 0.0:
+            raise ValueError(f"{name} must be non-negative, got {scalar!r}")
+        return scalar
 
     def c1(self, p_value: float, effect_size: float) -> bool:
         """Coupled beats the concat VAE: ``p < 0.01`` and ``d > 0.5``."""
