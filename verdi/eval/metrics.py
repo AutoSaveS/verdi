@@ -661,13 +661,16 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
     edges = np.linspace(0.0, 1.0, n_bins + 1)
     total = probs.size
     ece = 0.0
-    for lower, upper in zip(edges[:-1], edges[1:]):
-        mask = (probabilities > lower) & (probabilities <= upper)
+    for index, (lower, upper) in enumerate(zip(edges[:-1], edges[1:])):
+        if index == 0:
+            mask = (probs >= lower) & (probs <= upper)
+        else:
+            mask = (probs > lower) & (probs <= upper)
         if not mask.any():
             continue
-        confidence = probabilities[mask].mean()
-        accuracy = correct[mask].mean()
-        ece += (mask.sum() / total) * abs(accuracy - confidence)
+        confidence = float(probs[mask].mean())
+        accuracy = float(truth[mask].mean())
+        ece += (float(mask.sum()) / total) * abs(accuracy - confidence)
     return float(ece)
 
 
