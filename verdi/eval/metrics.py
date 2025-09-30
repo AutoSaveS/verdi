@@ -715,12 +715,23 @@ class AcceptanceCriteria:
         return scalar
 
     def c1(self, p_value: float, effect_size: float) -> bool:
-        """Coupled beats the concat VAE: ``p < 0.01`` and ``d > 0.5``."""
-        return p_value < self.alpha and effect_size > self.min_effect_size
+        """Coupled beats the concat VAE: ``p < 0.01`` and ``d > 0.5``.
+
+        ``p_value`` must lie in ``[0, 1]``; either statistic being non-finite
+        means the criterion is not met.
+        """
+        p = _as_scalar(p_value, "p_value")
+        d = _as_scalar(effect_size, "effect_size")
+        if not (np.isfinite(p) and np.isfinite(d)):
+            return False
+        if not 0.0 <= p <= 1.0:
+            raise ValueError(f"p_value must lie in [0, 1], got {p!r}")
+        return bool(p < self.alpha and d > self.min_effect_size)
 
     def c2(self, retention_value: float) -> bool:
         """Retention of at least 80 %."""
-        return bool(np.isfinite(retention_value) and retention_value >= self.retention_threshold)
+        value = _as_scalar(retention_value, "retention_value")
+        return bool(np.isfinite(value) and value >= self.retention_threshold)
 
     def c3(self, gap: float) -> bool:
         """Relative R^2 gap below 5 % against the discriminative reference."""
