@@ -4,6 +4,9 @@ import numpy as np
 import pytest
 
 from verdi.eval.metrics import (
+    LINKED_PAIRS,
+    UNLINKED_MAX_R2,
+    AcceptanceCriteria,
     alignment_indicators,
     cross_modal_pair_checks,
     dci_scores,

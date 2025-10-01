@@ -735,4 +735,5 @@ class AcceptanceCriteria:
 
     def c3(self, gap: float) -> bool:
         """Relative R^2 gap below 5 % against the discriminative reference."""
-        return bool(np.isfinite(gap) and gap < self.c3_gap_threshold)
+        value = _as_scalar(gap, "gap")
+        return bool(np.isfinite(value) and value < self.c3_gap_threshold)
