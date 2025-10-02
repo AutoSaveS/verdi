@@ -8,9 +8,16 @@ from verdi.eval.metrics import (
     UNLINKED_MAX_R2,
     AcceptanceCriteria,
     alignment_indicators,
+    c3_gap,
+    cmrg,
+    cohens_d,
     cross_modal_pair_checks,
     dci_scores,
     expected_calibration_error,
+    mae,
+    paired_bootstrap_ci,
+    r2_score,
+    retention,
     rho_target,
 )
 
