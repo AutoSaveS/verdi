@@ -19,8 +19,173 @@ from verdi.eval.metrics import (
     r2_score,
     retention,
     rho_target,
+    rmse,
+    safe_ratio,
 )
 
+
+# --------------------------------------------------------------------------
+# Regression metrics
+# --------------------------------------------------------------------------
+
+def test_r2_score_is_one_for_perfect_predictions():
+    y = np.array([1.0, 2.0, 3.0, 4.0])
+    assert r2_score(y, y.copy()) == pytest.approx(1.0)
+    # Flattening makes (n,) and (n, 1) interchangeable.
+    assert r2_score(y, y.reshape(-1, 1)) == pytest.approx(1.0)
+    # Predicting the target mean explains no variance.
+    assert r2_score(y, np.full_like(y, y.mean())) == pytest.approx(0.0)
+    # A prediction exactly as wrong as the mean is clearly negative.
+    assert r2_score(y, np.zeros_like(y)) == pytest.approx(-5.0)
+
+
+def test_r2_score_constant_target_uses_sklearn_convention():
+    constant = np.full(5, 7.0)
+    # No variance to explain: exact predictions are perfect, others are not.
+    assert r2_score(constant, constant.copy()) == 1.0
+    assert r2_score(constant, np.full(5, 6.0)) == 0.0
+    # A single observation is the degenerate one-sample case.
+    assert r2_score(np.array([3.0]), np.array([3.0])) == 1.0
+    assert r2_score(np.array([3.0]), np.array([2.0])) == 0.0
+
+
+def test_r2_score_weighted_matches_manual_value():
+    y_true = np.array([1.0, 2.0, 3.0, 4.0])
+    y_pred = np.array([1.0, 2.0, 3.0, 5.0])
+    weights = np.array([1.0, 1.0, 1.0, 2.0])
+    mean = np.average(y_true, weights=weights)
+    ss_res = np.sum(weights * (y_true - y_pred) ** 2)
+    ss_tot = np.sum(weights * (y_true - mean) ** 2)
+    assert r2_score(y_true, y_pred, sample_weight=weights) == pytest.approx(1.0 - ss_res / ss_tot)
+
+
+@pytest.mark.parametrize("weight", [
+    np.array([1.0, -1.0, 1.0, 1.0]),          # negative weight
+    np.zeros(4),                              # zero total weight
+    np.array([1.0, 1.0, 1.0]),                # wrong length
+    np.array([1.0, 1.0, np.nan, 1.0]),        # non-finite weight
+])
+def test_r2_score_rejects_invalid_sample_weight(weight):
+    y = np.arange(4, dtype=float)
+    with pytest.raises(ValueError):
+        r2_score(y, y.copy(), sample_weight=weight)
+
+
+def test_r2_score_rejects_mismatched_or_non_finite_inputs():
+    with pytest.raises(ValueError, match="same number of elements"):
+        r2_score(np.arange(4.0), np.arange(3.0))
+    with pytest.raises(ValueError, match="non-finite"):
+        r2_score(np.array([1.0, np.nan, 3.0]), np.array([1.0, 2.0, 3.0]))
+    with pytest.raises(ValueError, match="empty"):
+        r2_score(np.array([]), np.array([]))
+    with pytest.raises(ValueError, match="array"):
+        r2_score(1.0, 1.0)
+
+
+def test_mae_and_rmse_values_and_validation():
+    y_true = np.array([1.0, 2.0, 3.0])
+    y_pred = np.array([2.0, 2.0, 5.0])
+    assert mae(y_true, y_pred) == pytest.approx(1.0)
+    assert rmse(y_true, y_pred) == pytest.approx(np.sqrt(5.0 / 3.0))
+    for metric in (mae, rmse):
+        with pytest.raises(ValueError):
+            metric(y_true, np.array([1.0, 2.0]))
+        with pytest.raises(ValueError):
+            metric(np.array([1.0, np.inf]), np.array([1.0, 1.0]))
+
+
+def test_safe_ratio_zero_division_semantics():
+    assert safe_ratio(3.0, 4.0) == pytest.approx(0.75)
+    assert np.isnan(safe_ratio(1.0, 0.0))
+    assert safe_ratio(1.0, 0.0, default=0.0) == 0.0
+    assert np.isnan(safe_ratio(np.nan, 1.0))
+    assert np.isnan(safe_ratio(1.0, np.inf))
+    with pytest.raises(ValueError):
+        safe_ratio("not-a-number", 1.0)
+
+
+def test_retention_and_c3_gap_handle_zero_denominators():
+    assert retention(0.64, 0.80) == pytest.approx(0.8)
+    assert np.isnan(retention(0.6, 0.0))
+    assert np.isnan(retention(0.6, np.nan))
+    assert np.isnan(retention(np.inf, 0.8))
+
+    assert c3_gap(0.80, 0.78) == pytest.approx(0.025)
+    assert np.isnan(c3_gap(0.0, 0.1))
+    assert np.isnan(c3_gap(0.8, np.nan))
+    # A negative gap (VERDI better than the reference) is well defined.
+    assert c3_gap(0.80, 0.85) == pytest.approx(-0.0625)
+
+
+def test_cmrg_propagates_non_finite_inputs():
+    assert cmrg(0.45, 0.30) == pytest.approx(0.15)
+    assert np.isnan(cmrg(np.nan, 0.30))
+    assert np.isnan(cmrg(0.45, np.inf))
+
+
+# --------------------------------------------------------------------------
+# Effect sizes and resampling
+# --------------------------------------------------------------------------
+
+def test_cohens_d_paired_and_unpaired():
+    rng = np.random.default_rng(0)
+    a = rng.normal(1.0, 1.0, 200)
+    b = rng.normal(0.0, 1.0, 200)
+    diff = a - b
+    assert cohens_d(a, b, paired=True) == pytest.approx(diff.mean() / diff.std(ddof=1))
+
+    n_a, n_b = a.size, b.size
+    pooled = np.sqrt(((n_a - 1) * a.var(ddof=1) + (n_b - 1) * b.var(ddof=1)) / (n_a + n_b - 2))
+    assert cohens_d(a, b, paired=False) == pytest.approx((a.mean() - b.mean()) / pooled)
+
+
+def test_cohens_d_zero_spread_returns_nan():
+    assert np.isnan(cohens_d(np.ones(4), np.ones(4), paired=True))
+    assert np.isnan(cohens_d(np.full(4, 2.0), np.full(4, 2.0)))
+
+
+def test_cohens_d_validates_sample_sizes():
+    with pytest.raises(ValueError, match="same number of elements"):
+        cohens_d(np.arange(4.0), np.arange(3.0), paired=True)
+    with pytest.raises(ValueError, match="at least two pairs"):
+        cohens_d(np.array([1.0]), np.array([0.0]), paired=True)
+    with pytest.raises(ValueError, match="at least three observations"):
+        cohens_d(np.array([1.0]), np.array([0.0]))
+    with pytest.raises(ValueError):
+        cohens_d(np.array([1.0, np.nan, 2.0]), np.array([0.0, 1.0, 2.0]))
+
+
+def test_paired_bootstrap_ci_is_deterministic_and_brackets_the_mean():
+    rng = np.random.default_rng(3)
+    a = rng.normal(1.0, 0.5, 60)
+    b = a - rng.normal(0.2, 0.1, 60)
+    first = paired_bootstrap_ci(a, b, n=500, seed=7)
+    second = paired_bootstrap_ci(a, b, n=500, seed=7)
+    assert first == second
+    lo, hi = first
+    assert lo < float((a - b).mean()) < hi
+
+
+def test_paired_bootstrap_ci_validates_arguments():
+    a = np.arange(5.0)
+    b = np.arange(5.0)
+    with pytest.raises(ValueError, match="same number of elements"):
+        paired_bootstrap_ci(a, b[:-1])
+    with pytest.raises(ValueError, match="level"):
+        paired_bootstrap_ci(a, b, level=1.0)
+    with pytest.raises(ValueError, match="level"):
+        paired_bootstrap_ci(a, b, level=0.0)
+    with pytest.raises(ValueError, match="n must be"):
+        paired_bootstrap_ci(a, b, n=0)
+    with pytest.raises(ValueError, match="n must be"):
+        paired_bootstrap_ci(a, b, n=True)
+    with pytest.raises(ValueError, match="empty"):
+        paired_bootstrap_ci(np.array([]), np.array([]))
+
+
+# --------------------------------------------------------------------------
+# Cross-modal reconstruction checks
+# --------------------------------------------------------------------------
 
 def test_cross_modal_pairs_use_the_supplementary_thresholds():
     # Pair values reported in Section 3.2: all linked pairs above, m3-m6 below.
