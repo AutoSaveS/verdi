@@ -196,11 +196,117 @@ def test_cross_modal_pairs_use_the_supplementary_thresholds():
     assert not cross_modal_pair_checks(r2)["m2-m6"]
 
 
+def test_cross_modal_thresholds_are_strict_at_the_boundary():
+    r2 = {}
+    for pair, threshold in LINKED_PAIRS.items():
+        r2[pair] = threshold + 0.01
+    r2[("m3", "m6")] = UNLINKED_MAX_R2 - 0.01
+    assert all(cross_modal_pair_checks(r2).values())
+
+    # Lying exactly on a threshold does not pass, in either direction.
+    on_linked = dict(r2)
+    on_linked[("m2", "m6")] = LINKED_PAIRS[("m2", "m6")]
+    assert not cross_modal_pair_checks(on_linked)["m2-m6"]
+
+    on_unlinked = dict(r2)
+    on_unlinked[("m3", "m6")] = UNLINKED_MAX_R2
+    assert not cross_modal_pair_checks(on_unlinked)["m3-m6"]
+
+
+def test_cross_modal_pair_lookup_is_orientation_independent():
+    r2 = {(j, i): value for (i, j), value in {
+        ("m2", "m6"): 0.42, ("m2", "m5"): 0.38, ("m1", "m2"): 0.36,
+        ("m1", "m5"): 0.31, ("m6", "m3"): 0.05,
+    }.items()}
+    checks = cross_modal_pair_checks(r2)
+    assert checks["m2-m6"] and checks["m1-m5"] and checks["m3-m6"]
+
+
+def test_cross_modal_pair_checks_accept_threshold_overrides():
+    r2 = {("m2", "m6"): 0.20, ("m1", "m2"): 0.10, ("m3", "m6"): 0.30}
+    checks = cross_modal_pair_checks(
+        r2,
+        thresholds={("m2", "m6"): 0.15, ("m1", "m2"): 0.20},
+        unlinked_max=0.35,
+    )
+    assert checks == {"m2-m6": True, "m1-m2": False, "m3-m6": True}
+
+
+def test_cross_modal_pair_checks_reject_bad_inputs():
+    r2 = {("m2", "m6"): 0.42, ("m2", "m5"): 0.38, ("m1", "m2"): 0.36,
+          ("m1", "m5"): 0.31, ("m3", "m6"): 0.05}
+    with pytest.raises(KeyError):
+        cross_modal_pair_checks({("m2", "m6"): 0.42})
+
+    non_finite = dict(r2)
+    non_finite[("m2", "m6")] = float("nan")
+    with pytest.raises(ValueError, match="finite"):
+        cross_modal_pair_checks(non_finite)
+
+    with pytest.raises(ValueError, match="both linked and unlinked"):
+        cross_modal_pair_checks(r2, unlinked=(("m2", "m6"),))
+    with pytest.raises(ValueError, match="two modalities"):
+        cross_modal_pair_checks(r2, unlinked=(("m3",),))
+    with pytest.raises(ValueError, match="finite"):
+        cross_modal_pair_checks(r2, unlinked_max=float("inf"))
+    with pytest.raises(ValueError, match="finite"):
+        cross_modal_pair_checks(r2, thresholds={("m2", "m6"): float("nan")})
+
+
+# --------------------------------------------------------------------------
+# Representation metrics
+# --------------------------------------------------------------------------
+
 def test_ece_is_zero_for_perfect_calibration():
     p = np.repeat(np.linspace(0.05, 0.95, 10), 1000)
     rng = np.random.default_rng(0)
     correct = rng.random(p.size) < p
     assert expected_calibration_error(p, correct) < 0.02
+
+
+def test_ece_counts_predictions_of_exactly_zero():
+    # A confidence of 0.0 sits in the first closed bin; a wrong confident-0
+    # prediction must therefore register a full error.
+    p = np.array([0.0, 0.0])
+    correct = np.array([0.0, 1.0])
+    assert expected_calibration_error(p, correct, n_bins=10) == pytest.approx(0.5)
+
+
+def test_ece_single_bin_reduces_to_absolute_gap():
+    p = np.array([0.2, 0.4, 0.8, 0.6])
+    correct = np.array([1.0, 1.0, 1.0, 0.0])
+    assert expected_calibration_error(p, correct, n_bins=1) == pytest.approx(
+        abs(correct.mean() - p.mean())
+    )
+
+
+def test_ece_includes_both_probability_endpoints():
+    # A confident-0 prediction that is wrong and a confident-1 prediction that
+    # is wrong: both endpoints must be binned, so the ECE is exactly 1.
+    p = np.array([0.0, 1.0])
+    correct = np.array([1.0, 0.0])
+    assert expected_calibration_error(p, correct, n_bins=10) == pytest.approx(1.0)
+
+
+def test_ece_rejects_out_of_range_and_malformed_inputs():
+    p = np.array([0.1, 0.9])
+    correct = np.array([0.0, 1.0])
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        expected_calibration_error(np.array([-0.1, 0.5]), correct)
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        expected_calibration_error(np.array([0.1, 1.5]), correct)
+    with pytest.raises(ValueError, match="0/1"):
+        expected_calibration_error(p, np.array([0.0, 2.0]))
+    with pytest.raises(ValueError, match="same number of elements"):
+        expected_calibration_error(p, np.array([1.0]))
+    with pytest.raises(ValueError, match="n_bins"):
+        expected_calibration_error(p, correct, n_bins=0)
+    with pytest.raises(ValueError, match="n_bins"):
+        expected_calibration_error(p, correct, n_bins=True)
+    with pytest.raises(ValueError, match="empty"):
+        expected_calibration_error(np.array([]), np.array([]))
+    with pytest.raises(ValueError, match="non-finite"):
+        expected_calibration_error(np.array([0.5, np.nan]), correct)
 
 
 def test_dci_scores_distinguish_aligned_from_mixed_factors():
