@@ -331,6 +331,61 @@ def test_dci_scores_distinguish_aligned_from_mixed_factors():
     assert mixed["informativeness"] > 0.90
 
 
+def test_dci_scores_single_dimension_and_single_target():
+    rng = np.random.default_rng(5)
+    factors = rng.normal(size=(100, 1))
+    targets = 2.0 * factors + 0.05 * rng.normal(size=(100, 1))
+    single = dci_scores(factors, targets)
+    assert single["disentanglement"] == pytest.approx(1.0)
+    assert single["completeness"] == pytest.approx(1.0)
+    assert single["informativeness"] > 0.95
+
+    reversed_dims = dci_scores(rng.normal(size=(100, 3)), factors)
+    for key in ("disentanglement", "completeness", "informativeness", "mean"):
+        assert 0.0 <= reversed_dims[key] <= 1.0
+
+
+def test_dci_scores_absent_dimension_and_constant_target_score_zero():
+    rng = np.random.default_rng(6)
+    n = 120
+    informative = rng.normal(size=(n, 1))
+    factors = np.column_stack([informative[:, 0], np.zeros(n)])
+    targets = np.column_stack([2.0 * informative[:, 0], np.full(n, 3.0)])
+    scores = dci_scores(factors, targets)
+    for key in ("disentanglement", "completeness", "informativeness", "mean"):
+        assert 0.0 <= scores[key] <= 1.0
+    # The constant target contributes nothing, so the mean informativeness is
+    # halved against the single informative target.
+    assert scores["informativeness"] < 0.75
+
+    zeros = dci_scores(np.zeros((n, 2)), np.zeros((n, 2)))
+    assert zeros == {"disentanglement": 0.0, "completeness": 0.0,
+                     "informativeness": 0.0, "mean": 0.0}
+
+
+def test_dci_scores_rejects_malformed_inputs():
+    factors = np.arange(12, dtype=float).reshape(4, 3)
+    targets = np.arange(4, dtype=float).reshape(4, 1)
+    with pytest.raises(ValueError, match="2-D"):
+        dci_scores(factors.ravel(), targets)
+    with pytest.raises(ValueError, match="2-D"):
+        dci_scores(factors, targets.ravel())
+    with pytest.raises(ValueError, match="sample axis"):
+        dci_scores(factors, np.arange(5, dtype=float).reshape(5, 1))
+    with pytest.raises(ValueError, match="at least two samples"):
+        dci_scores(np.ones((1, 2)), np.ones((1, 2)))
+    with pytest.raises(ValueError, match="non-finite"):
+        dci_scores(np.where(factors > 10, np.nan, factors), targets)
+    with pytest.raises(ValueError, match="alpha"):
+        dci_scores(factors, targets, alpha=0.0)
+    with pytest.raises(ValueError, match="alpha"):
+        dci_scores(factors, targets, alpha=float("nan"))
+
+
+# --------------------------------------------------------------------------
+# Alignment indicators
+# --------------------------------------------------------------------------
+
 def test_rho_target_supports_composite_and_raw_indicators():
     rng = np.random.default_rng(1)
     n = 120
@@ -364,3 +419,104 @@ def test_rho_target_raises_on_missing_indicator():
     latent = {k: np.arange(10, dtype=float) for k in ("thermal", "water", "wind", "soil", "competition")}
     with pytest.raises(KeyError):
         rho_target(latent, {"lst_mean_K": np.arange(10, dtype=float)})
+
+
+def test_alignment_indicators_floor_sky_view_factor_and_prefer_direct_keys():
+    speed = np.array([2.0, 4.0])
+    sky = np.array([0.0, 0.5])
+    derived = alignment_indicators({"wind_speed_ms": speed, "sky_view_factor": sky}, eps=1e-3)
+    assert np.allclose(derived["wind_exposure"], speed / np.maximum(sky, 1e-3))
+
+    direct = alignment_indicators({
+        "wind_exposure": np.array([9.0, 9.0]),
+        "wind_speed_ms": speed,
+        "sky_view_factor": sky,
+    })
+    assert np.allclose(direct["wind_exposure"], [9.0, 9.0])
+    assert set(direct) == {"wind_exposure"}
+
+
+def test_alignment_indicators_rejects_malformed_columns():
+    with pytest.raises(TypeError):
+        alignment_indicators([("lst_mean_K", np.arange(3.0))])
+    with pytest.raises(ValueError, match="same shape"):
+        alignment_indicators({"soil_oc_g_kg": np.arange(3.0), "soil_clay_pct": np.arange(4.0)})
+    with pytest.raises(ValueError, match="same shape"):
+        alignment_indicators({"wind_speed_ms": np.arange(3.0), "sky_view_factor": np.arange(2.0)})
+    with pytest.raises(ValueError, match="non-finite"):
+        alignment_indicators({"lst_mean_K": np.array([1.0, np.inf])})
+    with pytest.raises(ValueError, match="empty"):
+        alignment_indicators({"lst_mean_K": np.array([])})
+    with pytest.raises(ValueError, match="eps"):
+        alignment_indicators({"lst_mean_K": np.arange(3.0)}, eps=0.0)
+    with pytest.raises(ValueError, match="eps"):
+        alignment_indicators({"lst_mean_K": np.arange(3.0)}, eps=float("nan"))
+
+
+def test_rho_target_validates_lengths_and_degenerate_factors():
+    n = 30
+    indicators = {name: np.linspace(1.0, 2.0, n) for _, name in (
+        ("thermal", "lst_mean_K"), ("water", "soil_moisture_proxy"),
+        ("wind", "wind_exposure"), ("soil", "soil_quality"),
+        ("competition", "canopy_competition"),
+    )}
+    latent = {name: np.linspace(0.0, 1.0, n) for name in
+              ("thermal", "water", "wind", "soil", "competition")}
+
+    with pytest.raises(ValueError, match="same number of elements"):
+        bad = dict(latent)
+        bad["thermal"] = np.linspace(0.0, 1.0, n - 1)
+        rho_target(bad, indicators)
+
+    constant = {name: np.full(n, 0.5) for name in latent}
+    assert np.isnan(rho_target(constant, indicators))
+
+    single = {name: np.array([1.0]) for name in latent}
+    single_indicators = {name: np.array([1.0]) for name in indicators}
+    assert np.isnan(rho_target(single, single_indicators))
+
+
+# --------------------------------------------------------------------------
+# Acceptance criteria
+# --------------------------------------------------------------------------
+
+def test_acceptance_criteria_defaults_match_the_protocol():
+    criteria = AcceptanceCriteria()
+    assert criteria.retention_threshold == pytest.approx(0.80)
+    assert criteria.c3_gap_threshold == pytest.approx(0.05)
+    assert criteria.alpha == pytest.approx(0.01)
+    assert criteria.min_effect_size == pytest.approx(0.5)
+
+
+def test_acceptance_criteria_reject_out_of_range_thresholds():
+    with pytest.raises(ValueError, match="alpha"):
+        AcceptanceCriteria(alpha=0.0)
+    with pytest.raises(ValueError, match="alpha"):
+        AcceptanceCriteria(alpha=1.0)
+    with pytest.raises(ValueError, match="retention_threshold"):
+        AcceptanceCriteria(retention_threshold=-0.1)
+    with pytest.raises(ValueError, match="c3_gap_threshold"):
+        AcceptanceCriteria(c3_gap_threshold=float("nan"))
+    with pytest.raises(ValueError, match="min_effect_size"):
+        AcceptanceCriteria(min_effect_size=-1.0)
+
+
+def test_acceptance_criteria_handle_nan_statistics_and_boundaries():
+    criteria = AcceptanceCriteria()
+    assert criteria.c1(0.005, 0.6) is True
+    assert criteria.c1(0.01, 0.6) is False          # strict p < alpha
+    assert criteria.c1(0.005, 0.5) is False         # strict d > threshold
+    assert criteria.c1(float("nan"), 0.9) is False
+    assert criteria.c1(0.001, float("inf")) is False
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        criteria.c1(1.5, 0.9)
+    with pytest.raises(ValueError, match="real number"):
+        criteria.c1("not-a-number", 0.9)
+
+    assert criteria.c2(0.80) is True                # inclusive threshold
+    assert criteria.c2(0.79) is False
+    assert criteria.c2(float("nan")) is False
+    assert criteria.c3(0.049) is True
+    assert criteria.c3(0.05) is False               # strict gap < threshold
+    assert criteria.c3(float("nan")) is False
+    assert criteria.c3(float("inf")) is False
