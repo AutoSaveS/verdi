@@ -68,8 +68,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regression tests in `tests/test_data.py` for the grid guards, schema
   normalisation/validation/coercion, CSV round-trip, z-score parameter guards,
   partition overlap detection and census harmonisation errors.
+- `safe_ratio` in `verdi/eval/metrics.py`: explicit zero-division helper that
+  returns a configurable default (`nan` by default) when the denominator is
+  zero or either operand is non-finite. `verdi/eval/__init__.py` now also
+  re-exports `cross_modal_pair_checks`, `LINKED_PAIRS`, `UNLINKED_MAX_R2` and
+  `safe_ratio`.
+- Regression tests in `tests/test_metrics.py` for constant-target and weighted
+  R², mismatched/non-finite/empty inputs, the `nan` semantics of retention,
+  C3 gaps and Cohen's d, bootstrap argument validation, strict cross-modal
+  thresholds and threshold overrides, missing or conflicting pair errors, DCI
+  single-dimension, constant-target and all-zero inputs, alignment-indicator
+  shape/`eps` guards, Spearman length and degenerate cases, and the `[0, 1]`
+  bounds of calibration error and acceptance statistics.
 
 ### Changed
+
+- `verdi/eval/metrics.py` validates every input before scoring: arrays must be
+  numeric, non-empty, finite and equally sized, probabilities must lie in
+  `[0, 1]`, truth vectors must hold only `0`/`1`, and thresholds, bin counts
+  and Lasso penalties are range-checked with `ValueError` naming the offending
+  argument. Degenerate cases have documented, consistent semantics: `r2_score`
+  scores `1.0` for exact and `0.0` for inexact predictions on a constant target,
+  `retention`, `c3_gap` and `cohens_d` return `nan` on zero denominators or
+  zero spread, `cmrg` propagates `nan`, `dci_scores` scores weightless latent
+  dimensions and constant target columns as `0.0` instead of dividing by zero,
+  and `expected_calibration_error` counts predictions of exactly `0.0` in the
+  first bin (closed on both sides), skips empty bins and rejects out-of-range
+  probabilities or empty inputs instead of returning `nan`.
+- `cross_modal_pair_checks` applies its thresholds strictly (a value exactly on
+  a threshold fails), accepts `thresholds`/`unlinked_max` overrides for
+  sensitivity analyses, and rejects non-finite values, malformed pairs and
+  pairs declared both linked and unlinked while still raising `KeyError` for
+  missing pairs.
+- `AcceptanceCriteria` validates its thresholds on construction (finite,
+  non-negative, `0 < alpha < 1`); its `c1`, `c2` and `c3` helpers return `False`
+  for non-finite statistics and `c1` rejects a `p_value` outside `[0, 1]`.
 
 - `verdi/model/stage1.py`, `stage2.py`, `stage3.py` and `losses.py` now run
   their contract checks before computation and raise `ModelError` with the
