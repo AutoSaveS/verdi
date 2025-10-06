@@ -2,6 +2,7 @@
 
 Usage:
     python scripts/build_labels.py --city nyc --cells 400 --out data/example_nyc.csv
+    python scripts/build_labels.py --city nyc --cells 400 --seed 7 --out data/example_nyc.csv --force
 
 The city is simulated, so the numbers validate the plumbing and the label
 formulas, not any scientific claim. Replace the synthetic inputs with the
