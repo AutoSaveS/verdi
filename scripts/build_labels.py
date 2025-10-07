@@ -7,12 +7,16 @@ Usage:
 The city is simulated, so the numbers validate the plumbing and the label
 formulas, not any scientific claim. Replace the synthetic inputs with the
 provider data listed in docs/data_sources.md to build the real tables.
+
+The output is deterministic for a given ``--city``, ``--cells`` and
+``--seed``, is written atomically (a failure never leaves a partial table),
+and an existing ``--out`` file is only replaced when ``--force`` is passed.
+Invalid arguments exit with status 2 (argparse) or 1 (validation/writing).
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
