@@ -19,13 +19,29 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Optional, Sequence
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from verdi.data.schema import columns, write_table          # noqa: E402
+from scripts._common import (  # noqa: E402
+    EXIT_OK,
+    ScriptError,
+    cli,
+    non_negative_int,
+    positive_int,
+    resolve_output,
+    write_frame,
+)
+from verdi.config import (  # noqa: E402
+    CITIES,
+    validate_choice,
+    validate_int,
+    validate_seed,
+)
+from verdi.data.schema import columns  # noqa: E402
 from verdi.labels.fusion import combine_availability_weighted  # noqa: E402
 from verdi.labels.r_a import grid_r_a                        # noqa: E402
 from verdi.labels.r_b import NdviPair, grid_r_b              # noqa: E402
