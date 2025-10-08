@@ -43,13 +43,22 @@ from verdi.config import (  # noqa: E402
 )
 from verdi.data.schema import columns  # noqa: E402
 from verdi.labels.fusion import combine_availability_weighted  # noqa: E402
-from verdi.labels.r_a import grid_r_a                        # noqa: E402
-from verdi.labels.r_b import NdviPair, grid_r_b              # noqa: E402
-from verdi.labels.r_c import grid_r_c                        # noqa: E402
+from verdi.labels.r_a import grid_r_a  # noqa: E402
+from verdi.labels.r_b import NdviPair, grid_r_b  # noqa: E402
+from verdi.labels.r_c import grid_r_c  # noqa: E402
+
+#: Output extensions accepted by ``--out``.
+OUTPUT_SUFFIXES = (".csv", ".parquet", ".tsv")
+#: Label columns reported in the coverage summary.
+LABELS = ("R_A", "R_B", "R_C")
 
 
 def synthetic_census(city: str, cells: int, seed: int = 0) -> pd.DataFrame:
-    """A synthetic per-tree census: about ten trees per grid cell."""
+    """A synthetic per-tree census: ten trees per grid cell."""
+    city = validate_choice(city, name="city", choices=CITIES)
+    cells = validate_int(cells, name="cells", minimum=1)
+    seed = validate_seed(seed)
+
     rng = np.random.default_rng(seed)
     n = cells * 10
     grid_ids = np.repeat([f"g{k:04d}" for k in range(cells)], 10)
