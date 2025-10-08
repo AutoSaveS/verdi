@@ -82,20 +82,15 @@ def synthetic_census(city: str, cells: int, seed: int = 0) -> pd.DataFrame:
     )
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--city", default="nyc", choices=["nyc", "paris", "melbourne"])
-    parser.add_argument("--cells", type=int, default=400)
-    parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out", default=None)
-    args = parser.parse_args()
-
-    trees = synthetic_census(args.city, args.cells, args.seed)
-    rng = np.random.default_rng(args.seed + 1)
+def build_table(city: str, cells: int, seed: int) -> pd.DataFrame:
+    """Assemble the schema-ordered label table for one synthetic city."""
+    trees = synthetic_census(city, cells, seed)
+    rng = np.random.default_rng(seed + 1)
+    grid_ids = [f"g{k:04d}" for k in range(cells)]
 
     # R*_A is unavailable where the census has no health field (Paris).
     if trees["health_grade"].isna().all():
-        r_a = pd.Series(np.nan, index=[f"g{k:04d}" for k in range(args.cells)])
+        r_a = pd.Series(np.nan, index=grid_ids)
     else:
         r_a = grid_r_a(trees, args.city, canopy_area_col="canopy_area_m2")
 
