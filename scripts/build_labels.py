@@ -92,10 +92,9 @@ def build_table(city: str, cells: int, seed: int) -> pd.DataFrame:
     if trees["health_grade"].isna().all():
         r_a = pd.Series(np.nan, index=grid_ids)
     else:
-        r_a = grid_r_a(trees, args.city, canopy_area_col="canopy_area_m2")
+        r_a = grid_r_a(trees, city, canopy_area_col="canopy_area_m2")
 
     # R*_B: one synthetic heat-event pair per cell where a "cloud-free" flag holds.
-    grid_ids = [f"g{k:04d}" for k in range(args.cells)]
     pairs = []
     for grid_id in grid_ids:
         if rng.random() < 0.6:
