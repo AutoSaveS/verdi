@@ -123,7 +123,7 @@ def build_table(city: str, cells: int, seed: int) -> pd.DataFrame:
     table = pd.DataFrame(
         {
             "grid_id": grid_ids,
-            "city": args.city,
+            "city": city,
             "R_A": r_a.reindex(grid_ids),
             "R_B": r_b.reindex(grid_ids),
             "R_C": r_c.reindex(grid_ids),
@@ -131,7 +131,7 @@ def build_table(city: str, cells: int, seed: int) -> pd.DataFrame:
             "tree_count_obs": trees.groupby("grid_id")["ndvi"].size().reindex(grid_ids, fill_value=0),
         }
     )
-    labels = table[["R_A", "R_B", "R_C"]]
+    labels = table[list(LABELS)]
     table["R_fused"] = combine_availability_weighted(labels)
     table = table.reindex(columns=columns())
 
