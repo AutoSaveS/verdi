@@ -133,12 +133,42 @@ def build_table(city: str, cells: int, seed: int) -> pd.DataFrame:
     )
     labels = table[list(LABELS)]
     table["R_fused"] = combine_availability_weighted(labels)
-    table = table.reindex(columns=columns())
+    return table.reindex(columns=columns())
 
-    out = args.out or f"data/example_{args.city}.csv"
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    written = write_table(table, out)
-    coverage = {label: f"{table[label].notna().mean():.0%}" for label in ("R_A", "R_B", "R_C")}
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n")[0],
+        epilog="Exit status: 0 on success, 1 on a rejected argument or failed "
+               "write, 2 on a malformed command line.",
+    )
+    parser.add_argument("--city", default="nyc", choices=sorted(CITIES))
+    parser.add_argument("--cells", type=positive_int, default=400,
+                        help="number of synthetic grid cells (>= 1)")
+    parser.add_argument("--seed", type=non_negative_int, default=0,
+                        help="seed; the same seed reproduces the same table")
+    parser.add_argument("--out", default=None,
+                        help="output path (.csv, .parquet or .tsv); "
+                             "defaults to data/example_<city>.csv")
+    parser.add_argument("--force", action="store_true",
+                        help="overwrite --out when the file already exists")
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    out = resolve_output(
+        args.out,
+        default=f"data/example_{args.city}.csv",
+        suffixes=OUTPUT_SUFFIXES,
+        overwrite=args.force,
+    )
+    if out is None:
+        raise ScriptError("no output path resolved for --out")
+
+    table = build_table(args.city, args.cells, args.seed)
+    written = write_frame(table, out)
+    coverage = {label: f"{table[label].notna().mean():.0%}" for label in LABELS}
     print(f"wrote {written}: {len(table)} cells; label coverage {coverage}")
     print("synthetic input: values are for testing the pipeline only")
     return 0
