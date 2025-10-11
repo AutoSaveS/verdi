@@ -170,8 +170,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     written = write_frame(table, out)
     coverage = {label: f"{table[label].notna().mean():.0%}" for label in LABELS}
     print(f"wrote {written}: {len(table)} cells; label coverage {coverage}")
+    print(f"city={args.city} cells={args.cells} seed={args.seed} (deterministic)")
     print("synthetic input: values are for testing the pipeline only")
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":
