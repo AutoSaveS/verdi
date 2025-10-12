@@ -13,13 +13,17 @@ independent of condition. Spearman correlations are averaged over seeds.
     python scripts/label_overlap.py --cells 4000 --seeds 5
     python scripts/label_overlap.py --cells 4000 --seeds 5 --out data/overlap.csv
     python scripts/label_overlap.py --figure label_overlap.pdf   # also draw the figure
+
+Seeds run from ``--seed`` to ``--seed + --seeds - 1``, so a run is reproducible
+for a given command line. ``--out`` writes the overlap statistics as a CSV and
+is written atomically; ``--out`` and ``--figure`` may not name the same file.
+``--figure`` needs matplotlib and accepts ``.pdf`` or ``.png``.
 """
 
 from __future__ import annotations
 
 import argparse
 import math
-import os
 import sys
 
 import numpy as np
