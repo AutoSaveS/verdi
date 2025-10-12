@@ -11,6 +11,7 @@ agreement between R*_A and R*_C comes from the shared NDVI component. DBH is
 independent of condition. Spearman correlations are averaged over seeds.
 
     python scripts/label_overlap.py --cells 4000 --seeds 5
+    python scripts/label_overlap.py --cells 4000 --seeds 5 --out data/overlap.csv
     python scripts/label_overlap.py --figure label_overlap.pdf   # also draw the figure
 """
 
