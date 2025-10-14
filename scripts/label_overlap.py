@@ -31,11 +31,84 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from verdi.config import HEALTH_GRADES  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts._common import (  # noqa: E402
+    EXIT_OK,
+    ScriptError,
+    atomic_write,
+    cli,
+    non_negative_int,
+    positive_int,
+    require_distinct_outputs,
+    resolve_output,
+    write_csv,
+)
+from verdi.config import (  # noqa: E402
+    HEALTH_GRADES,
+    validate_fraction,
+    validate_int,
+    validate_real,
+    validate_seed,
+)
+from verdi.errors import ConfigError  # noqa: E402
 from verdi.labels import grid_r_a, grid_r_c, retention  # noqa: E402
 
 SPECIES = "Platanus x acerifolia"
+#: Census health grades, in the order the shares are reported.
+GRADES = ("Good", "Fair", "Poor")
+#: Grade shares of the baseline scenario (Good/Fair/Poor = 70/22/8 %).
+BASE_SHARES: Dict[str, float] = {"Good": 0.70, "Fair": 0.22, "Poor": 0.08}
+#: Alternative grade shares probed at link = 0.
+ALTERNATIVE_SHARES: Tuple[Dict[str, float], ...] = (
+    {"Good": 0.90, "Fair": 0.08, "Poor": 0.02},
+    {"Good": 0.50, "Fair": 0.30, "Poor": 0.20},
+)
+#: Health-condition link strengths reported in the table.
+LINKS: Tuple[float, ...] = (0.0, 0.2, 0.4, 0.6)
+#: Minimum cells so the single simulated species clears the 500-tree R*_A threshold.
+MIN_CELLS = 200
+#: Output extensions accepted by --out and --figure.
+OUTPUT_SUFFIXES = (".csv",)
+FIGURE_SUFFIXES = (".pdf", ".png")
+#: Columns of the optional CSV of overlap statistics.
+SUMMARY_COLUMNS = (
+    "analysis", "link", "grade_shares", "seeds",
+    "r_a_vs_r_c_mean", "r_a_vs_r_c_sd",
+    "health_vs_r_c_mean", "health_vs_r_c_sd",
+    "r_b_vs_r_c_mean", "r_b_vs_r_c_sd",
+)
+
+
+def validate_shares(shares: object) -> Dict[str, float]:
+    """Return the grade shares if they cover Good/Fair/Poor and sum to one."""
+    if not isinstance(shares, Mapping):
+        raise ConfigError(
+            f"grade shares must be a mapping, got {type(shares).__name__}",
+            field="shares",
+            value=shares,
+        )
+    missing = [grade for grade in GRADES if grade not in shares]
+    unexpected = [str(key) for key in shares if key not in GRADES]
+    if missing or unexpected:
+        raise ConfigError(
+            "grade shares must cover exactly Good, Fair and Poor",
+            field="shares",
+            value={"missing": missing, "unexpected": unexpected},
+        )
+    values = {
+        grade: validate_real(shares[grade], name=f"shares[{grade}]", minimum=0.0, maximum=1.0)
+        for grade in GRADES
+    }
+    total = sum(values.values())
+    if abs(total - 1.0) > 1e-6:
+        raise ConfigError(
+            f"grade shares must sum to 1, got {total:g}",
+            field="shares",
+            value=values,
+        )
+    return values
+
 
 
 def simulate_city(link: float, shares: dict, n_cells: int, seed: int) -> pd.DataFrame:
