@@ -110,8 +110,34 @@ def validate_shares(shares: object) -> Dict[str, float]:
     return values
 
 
+def shares_label(shares: Mapping[str, float]) -> str:
+    """Grade shares as ``"Good/Fair/Poor"`` percentages, e.g. ``"70/22/8"``."""
+    return "/".join(f"{int(round(100 * shares[grade]))}" for grade in GRADES)
 
-def simulate_city(link: float, shares: dict, n_cells: int, seed: int) -> pd.DataFrame:
+
+def spearman(left, right) -> float:
+    """Spearman rank correlation of two equal-length series, NaN if undefined.
+
+    Computed with pandas' rank-and-Pearson implementation so the script does
+    not need SciPy; pairs with a missing value are dropped, and fewer than
+    three pairs or a constant series give ``NaN``.
+    """
+    a = pd.Series(np.asarray(left, dtype=float)).reset_index(drop=True)
+    b = pd.Series(np.asarray(right, dtype=float)).reset_index(drop=True)
+    if len(a) != len(b):
+        raise ScriptError(
+            f"spearman needs equal-length inputs, got {len(a)} and {len(b)}"
+        )
+    mask = a.notna() & b.notna()
+    if int(mask.sum()) < 3:
+        return float("nan")
+    value = a[mask].corr(b[mask], method="spearman")
+    if value is None or not np.isfinite(value):
+        return float("nan")
+    return float(value)
+
+
+def simulate_city(link: float, shares: Mapping[str, float], n_cells: int, seed: int) -> pd.DataFrame:
     """Cell-level R*_A, R*_C and mean census health for one simulated city."""
     rng = np.random.default_rng(seed)
     condition = rng.normal(size=n_cells)
