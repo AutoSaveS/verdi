@@ -139,10 +139,18 @@ def spearman(left, right) -> float:
 
 def simulate_city(link: float, shares: Mapping[str, float], n_cells: int, seed: int) -> pd.DataFrame:
     """Cell-level R*_A, R*_C and mean census health for one simulated city."""
+    link = validate_fraction(
+        link, name="link", lower=0.0, upper=1.0, lower_inclusive=True, upper_inclusive=True
+    )
+    shares = validate_shares(shares)
+    n_cells = validate_int(n_cells, name="n_cells", minimum=1)
+    seed = validate_seed(seed)
+
     rng = np.random.default_rng(seed)
     condition = rng.normal(size=n_cells)
     ndvi_cell = 0.55 + 0.08 * condition
     cut_poor, cut_fair = shares["Poor"], shares["Poor"] + shares["Fair"]
+    noise_scale = math.sqrt(max(0.0, 1.0 - link ** 2))
     rows = []
     for g in range(n_cells):
         for _ in range(rng.integers(1, 6)):
