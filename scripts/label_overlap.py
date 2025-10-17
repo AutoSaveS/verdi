@@ -154,7 +154,7 @@ def simulate_city(link: float, shares: Mapping[str, float], n_cells: int, seed: 
     rows = []
     for g in range(n_cells):
         for _ in range(rng.integers(1, 6)):
-            latent = link * condition[g] + math.sqrt(1.0 - link ** 2) * rng.normal()
+            latent = link * condition[g] + noise_scale * rng.normal()
             u = 0.5 * (1.0 + math.erf(latent / math.sqrt(2.0)))
             grade = "Poor" if u < cut_poor else ("Fair" if u < cut_fair else "Good")
             rows.append({"grid_id": f"g{g:05d}", "species": SPECIES, "health_grade": grade,
@@ -166,7 +166,13 @@ def simulate_city(link: float, shares: Mapping[str, float], n_cells: int, seed: 
     cell_ndvi = trees.groupby("grid_id")["ndvi"].mean()
     r_c = grid_r_c(cell_ndvi, pd.Series(SPECIES, index=cell_ndvi.index))
     health = trees["health_grade"].map(HEALTH_GRADES["nyc"]).groupby(trees["grid_id"]).mean()
-    return pd.DataFrame({"R_A": r_a, "R_C": r_c, "health": health}).dropna()
+    frame = pd.DataFrame({"R_A": r_a, "R_C": r_c, "health": health}).dropna()
+    if frame.empty:
+        raise ScriptError(
+            f"no cell carries R*_A for {n_cells} simulated cells: the species "
+            f"stays below the 500-tree threshold (use --cells >= {MIN_CELLS})"
+        )
+    return frame
 
 
 def r_b_vs_r_c(n_cells: int, seed: int) -> float:
