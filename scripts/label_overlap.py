@@ -177,12 +177,24 @@ def simulate_city(link: float, shares: Mapping[str, float], n_cells: int, seed: 
 
 def r_b_vs_r_c(n_cells: int, seed: int) -> float:
     """Spearman(R*_B, R*_C) when the heat-event NDVI loss is unrelated to greenness."""
+    n_cells = validate_int(n_cells, name="n_cells", minimum=1)
+    seed = validate_seed(seed)
     rng = np.random.default_rng(seed)
     pre = 0.55 + 0.08 * rng.normal(size=n_cells)
     loss = np.abs(rng.normal(0.04, 0.03, size=n_cells))
     r_b = np.array([retention(p, p - l) for p, l in zip(pre, loss)])
     r_c = grid_r_c(pd.Series(pre), pd.Series(SPECIES, index=range(n_cells)))
-    return float(spearmanr(r_b, r_c).correlation)
+    return spearman(r_b, r_c)
+
+
+def mean_sd_pair(values) -> Tuple[float, float]:
+    """Mean and sample standard deviation of ``values`` as floats."""
+    array = np.asarray(values, dtype=float)
+    if array.size == 0:
+        return float("nan"), float("nan")
+    mean = float(np.mean(array))
+    sd = float(np.std(array, ddof=1)) if array.size > 1 else float("nan")
+    return mean, sd
 
 
 def mean_sd(values) -> str:
