@@ -198,12 +198,15 @@ def mean_sd_pair(values) -> Tuple[float, float]:
 
 
 def mean_sd(values) -> str:
-    values = np.asarray(values, dtype=float)
-    return f"{values.mean():.2f} ({values.std(ddof=1):.2f})"
+    """Mean and sample standard deviation formatted as ``"0.42 (0.03)"``."""
+    mean, sd = mean_sd_pair(values)
+    if not np.isfinite(mean):
+        return "n/a"
+    return f"{mean:.2f} ({sd:.2f})" if np.isfinite(sd) else f"{mean:.2f} (n/a)"
 
 
 def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
-                share_range, rb_mean: float) -> None:
+                share_range, rb_mean: float) -> str:
     """Two panels: R*_A against R*_C at no link, and correlations against the link."""
     import matplotlib
     matplotlib.use("Agg")
