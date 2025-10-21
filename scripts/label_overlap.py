@@ -208,9 +208,14 @@ def mean_sd(values) -> str:
 def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
                 share_range, rb_mean: float) -> str:
     """Two panels: R*_A against R*_C at no link, and correlations against the link."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        raise ScriptError(
+            "--figure needs matplotlib; install it or drop --figure"
+        ) from None
 
     plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
                          "mathtext.fontset": "stix", "font.size": 9, "axes.linewidth": 0.6,
@@ -220,7 +225,7 @@ def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
 
     sample = example.sample(n=min(1500, len(example)), random_state=0)
     ax1.scatter(sample.R_C, sample.R_A, s=3, alpha=0.35, color=blue, linewidths=0)
-    rho = spearmanr(example.R_A, example.R_C).correlation
+    rho = spearman(example.R_A, example.R_C)
     ax1.set_xlabel(r"$R^*_C$")
     ax1.set_ylabel(r"$R^*_A$")
     ax1.set_title(r"(a) Health grade unrelated to condition", fontsize=9, loc="left")
