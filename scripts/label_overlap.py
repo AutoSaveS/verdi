@@ -252,9 +252,37 @@ def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
         ax2.spines[side].set_visible(False)
 
     fig.tight_layout()
-    fig.savefig(path, dpi=300, bbox_inches="tight")
-    print(f"figure written to {path}")
 
+    def save(temporary: str) -> str:
+        fmt = Path(temporary).suffix.lstrip(".").lower()
+        fig.savefig(temporary, format=fmt, dpi=300, bbox_inches="tight")
+        plt.close(fig)
+        return temporary
+
+    written = atomic_write(path, save)
+    print(f"figure written to {written}")
+    return written
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n")[0],
+        epilog="Exit status: 0 on success, 1 on a rejected argument or failed "
+               "write, 2 on a malformed command line.",
+    )
+    parser.add_argument("--cells", type=positive_int, default=4000,
+                        help=f"simulated cells per city (>= {MIN_CELLS})")
+    parser.add_argument("--seeds", type=positive_int, default=5,
+                        help="number of seeds to average over (>= 1)")
+    parser.add_argument("--seed", type=non_negative_int, default=0,
+                        help="first seed; the run uses --seed .. --seed + --seeds - 1")
+    parser.add_argument("--out", default=None,
+                        help="optional CSV path for the overlap statistics")
+    parser.add_argument("--figure", default=None,
+                        help="also draw the figure to this path (.pdf or .png)")
+    parser.add_argument("--force", action="store_true",
+                        help="overwrite --out or --figure when the file already exists")
+    return parser
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
