@@ -284,16 +284,25 @@ def build_parser() -> argparse.ArgumentParser:
                         help="overwrite --out or --figure when the file already exists")
     return parser
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--cells", type=int, default=4000)
-    parser.add_argument("--seeds", type=int, default=5)
-    parser.add_argument("--figure", help="also draw the figure to this path (PDF or PNG)")
-    args = parser.parse_args()
-    seeds = range(args.seeds)
-    base = {"Good": 0.70, "Fair": 0.22, "Poor": 0.08}
 
-    print("Spearman correlation, mean (SD) over seeds; grade shares Good/Fair/Poor = 70/22/8 %")
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.cells < MIN_CELLS:
+        raise ScriptError(
+            f"--cells must be >= {MIN_CELLS} so the simulated species clears the "
+            f"500-tree R*_A threshold, got {args.cells}"
+        )
+    out = resolve_output(args.out, name="--out", suffixes=OUTPUT_SUFFIXES,
+                         overwrite=args.force)
+    figure = resolve_output(args.figure, name="--figure", suffixes=FIGURE_SUFFIXES,
+                            overwrite=args.force)
+    require_distinct_outputs([("--out", out), ("--figure", figure)])
+
+    seeds = list(range(args.seed, args.seed + args.seeds))
+    rows: List[Dict[str, object]] = []
+
+    print("Spearman correlation, mean (SD) over seeds; "
+          f"grade shares Good/Fair/Poor = {shares_label(BASE_SHARES)} %")
     print(f"{'health-condition link':>22}  {'R*_A vs R*_C':>14}  {'health vs R*_C':>15}")
     links = (0.0, 0.2, 0.4, 0.6)
     a_stats, h_stats, example = [], [], None
