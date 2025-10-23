@@ -304,10 +304,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print("Spearman correlation, mean (SD) over seeds; "
           f"grade shares Good/Fair/Poor = {shares_label(BASE_SHARES)} %")
     print(f"{'health-condition link':>22}  {'R*_A vs R*_C':>14}  {'health vs R*_C':>15}")
-    links = (0.0, 0.2, 0.4, 0.6)
+    links = LINKS
     a_stats, h_stats, example = [], [], None
     for link in links:
-        frames = [simulate_city(link, base, args.cells, s) for s in seeds]
+        frames = [simulate_city(link, BASE_SHARES, args.cells, s) for s in seeds]
         if link == 0.0:
             example = frames[0]
         a = [spearmanr(f.R_A, f.R_C).correlation for f in frames]
