@@ -310,11 +310,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         frames = [simulate_city(link, BASE_SHARES, args.cells, s) for s in seeds]
         if link == 0.0:
             example = frames[0]
-        a = [spearmanr(f.R_A, f.R_C).correlation for f in frames]
-        h = [spearmanr(f.health, f.R_C).correlation for f in frames]
-        a_stats.append((np.mean(a), np.std(a, ddof=1)))
-        h_stats.append((np.mean(h), np.std(h, ddof=1)))
+        a = [spearman(f.R_A, f.R_C) for f in frames]
+        h = [spearman(f.health, f.R_C) for f in frames]
+        a_mean, a_sd = mean_sd_pair(a)
+        h_mean, h_sd = mean_sd_pair(h)
+        a_stats.append((a_mean, a_sd))
+        h_stats.append((h_mean, h_sd))
         print(f"{link:>22.1f}  {mean_sd(a):>14}  {mean_sd(h):>15}")
+        rows.append({
+            "analysis": "link", "link": link, "grade_shares": shares_label(BASE_SHARES),
+            "seeds": len(seeds),
+            "r_a_vs_r_c_mean": a_mean, "r_a_vs_r_c_sd": a_sd,
+            "health_vs_r_c_mean": h_mean, "health_vs_r_c_sd": h_sd,
+            "r_b_vs_r_c_mean": float("nan"), "r_b_vs_r_c_sd": float("nan"),
+        })
 
     print("\nR*_A vs R*_C at link = 0 under other grade shares")
     share_means = []
