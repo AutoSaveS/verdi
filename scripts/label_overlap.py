@@ -327,12 +327,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     print("\nR*_A vs R*_C at link = 0 under other grade shares")
     share_means = []
-    for shares in ({"Good": 0.90, "Fair": 0.08, "Poor": 0.02},
-                   {"Good": 0.50, "Fair": 0.30, "Poor": 0.20}):
+    for shares in ALTERNATIVE_SHARES:
         frames = [simulate_city(0.0, shares, args.cells, s) for s in seeds]
-        a = [spearmanr(f.R_A, f.R_C).correlation for f in frames]
-        share_means.append(float(np.mean(a)))
-        label = "/".join(f"{int(round(100 * shares[k]))}" for k in ("Good", "Fair", "Poor"))
+        a = [spearman(f.R_A, f.R_C) for f in frames]
+        a_mean, a_sd = mean_sd_pair(a)
+        share_means.append(a_mean)
+        label = shares_label(shares)
         print(f"  {label} %: {mean_sd(a)}")
 
     rb = [r_b_vs_r_c(args.cells, s) for s in seeds]
