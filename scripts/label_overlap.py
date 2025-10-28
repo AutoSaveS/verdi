@@ -345,10 +345,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     rb = [r_b_vs_r_c(args.cells, s) for s in seeds]
     rb_mean, rb_sd = mean_sd_pair(rb)
     print(f"\nR*_B vs R*_C, loss unrelated to greenness: {mean_sd(rb)}")
+    rows.append({
+        "analysis": "r_b_vs_r_c", "link": float("nan"),
+        "grade_shares": shares_label(BASE_SHARES), "seeds": len(seeds),
+        "r_a_vs_r_c_mean": float("nan"), "r_a_vs_r_c_sd": float("nan"),
+        "health_vs_r_c_mean": float("nan"), "health_vs_r_c_sd": float("nan"),
+        "r_b_vs_r_c_mean": rb_mean, "r_b_vs_r_c_sd": rb_sd,
+    })
 
-    if args.figure:
-        draw_figure(args.figure, example, links, a_stats, h_stats,
-                    (min(share_means), max(share_means)), float(np.mean(rb)))
+    a0_mean = a_stats[0][0]
+    print(f"\noverlap summary: R*_A vs R*_C at link=0 rho = {a0_mean:.2f}; "
+          f"R*_B vs R*_C rho = {rb_mean:.2f}; grade-share range "
+          f"{min(share_means):.2f}-{max(share_means):.2f}")
+
+    if out is not None:
+        frame = pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS))
+        written = write_csv(frame, out, index=False)
+        print(f"statistics written to {written}")
+
+    if figure is not None:
+        if example is None:
+            raise ScriptError("no simulated city available to draw the figure")
+        draw_figure(figure, example, links, a_stats, h_stats,
+                    (min(share_means), max(share_means)), rb_mean)
+    return EXIT_OK
 
 
 if __name__ == "__main__":
