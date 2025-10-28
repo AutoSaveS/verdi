@@ -334,8 +334,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         share_means.append(a_mean)
         label = shares_label(shares)
         print(f"  {label} %: {mean_sd(a)}")
+        rows.append({
+            "analysis": "grade_shares", "link": 0.0, "grade_shares": label,
+            "seeds": len(seeds),
+            "r_a_vs_r_c_mean": a_mean, "r_a_vs_r_c_sd": a_sd,
+            "health_vs_r_c_mean": float("nan"), "health_vs_r_c_sd": float("nan"),
+            "r_b_vs_r_c_mean": float("nan"), "r_b_vs_r_c_sd": float("nan"),
+        })
 
     rb = [r_b_vs_r_c(args.cells, s) for s in seeds]
+    rb_mean, rb_sd = mean_sd_pair(rb)
     print(f"\nR*_B vs R*_C, loss unrelated to greenness: {mean_sd(rb)}")
 
     if args.figure:
