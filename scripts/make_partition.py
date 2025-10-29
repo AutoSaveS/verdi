@@ -2,6 +2,7 @@
 
 Usage:
     python scripts/make_partition.py --city melbourne --delta 100 --out data/partition_melbourne.csv
+    python scripts/make_partition.py --city nyc --delta 100 --seed 7 --fractions 0.6,0.2,0.2 --out data/split.csv --force
 
 The split is deterministic for a given seed; see verdi/data/partition.py.
 """
