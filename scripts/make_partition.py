@@ -5,12 +5,16 @@ Usage:
     python scripts/make_partition.py --city nyc --delta 100 --seed 7 --fractions 0.6,0.2,0.2 --out data/split.csv --force
 
 The split is deterministic for a given seed; see verdi/data/partition.py.
+``--fractions`` takes the train,validation,test proportions as three
+comma-separated numbers summing to one and is validated before any block is
+assigned, so a bad split ratio exits with status 2 and a message on stderr.
+The output CSV is written atomically, and an existing ``--out`` file is only
+replaced when ``--force`` is passed.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
