@@ -17,11 +17,27 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Optional, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from verdi.data.grid import city_grid                          # noqa: E402
-from verdi.data.partition import make_partition, summarise     # noqa: E402
+from scripts._common import (  # noqa: E402
+    EXIT_OK,
+    cli,
+    non_negative_int,
+    positive_int,
+    resolve_output,
+    split_fractions,
+    write_csv,
+)
+from verdi.config import (  # noqa: E402
+    CITIES,
+    DELTA_M,
+    PARTITION_SEED,
+    SPLIT_FRACTIONS,
+)
+from verdi.data.grid import city_grid  # noqa: E402
+from verdi.data.partition import make_partition, summarise  # noqa: E402
 
 
 def main() -> int:
