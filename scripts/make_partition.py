@@ -39,14 +39,38 @@ from verdi.config import (  # noqa: E402
 from verdi.data.grid import city_grid  # noqa: E402
 from verdi.data.partition import make_partition, summarise  # noqa: E402
 
+#: Output extensions accepted by ``--out``.
+OUTPUT_SUFFIXES = (".csv",)
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--city", default="nyc", choices=["nyc", "paris", "melbourne"])
-    parser.add_argument("--delta", type=int, default=100, help="cell size in metres")
-    parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--out", default=None)
-    args = parser.parse_args()
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n")[0],
+        epilog="Exit status: 0 on success, 1 on a rejected argument or failed "
+               "write, 2 on a malformed command line.",
+    )
+    parser.add_argument("--city", default="nyc", choices=sorted(CITIES))
+    parser.add_argument("--delta", type=positive_int, default=DELTA_M,
+                        help="cell size in metres (>= 1)")
+    parser.add_argument("--seed", type=non_negative_int, default=PARTITION_SEED,
+                        help="seed of the block shuffle")
+    parser.add_argument("--fractions", type=split_fractions, default=SPLIT_FRACTIONS,
+                        metavar="TRAIN,VAL,TEST",
+                        help="split proportions summing to 1, e.g. 0.7,0.15,0.15")
+    parser.add_argument("--out", default=None,
+                        help="output CSV path for the per-cell partition")
+    parser.add_argument("--force", action="store_true",
+                        help="overwrite --out when the file already exists")
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    out = resolve_output(
+        args.out,
+        suffixes=OUTPUT_SUFFIXES,
+        overwrite=args.force,
+    )
 
     grid = city_grid(args.city, delta_m=args.delta)
     result = make_partition(grid) if args.seed is None else _with_seed(grid, args.seed)
