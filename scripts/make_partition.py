@@ -73,10 +73,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     grid = city_grid(args.city, delta_m=args.delta)
-    result = make_partition(grid) if args.seed is None else _with_seed(grid, args.seed)
+    result = make_partition(grid, fractions=args.fractions, seed=args.seed)
     summary = summarise(result)
     print(f"{args.city} at {args.delta} m: {grid.n_cells} cells in a "
-          f"{grid.n_x} x {grid.n_y} grid")
+          f"{grid.n_x} x {grid.n_y} grid (seed {result.seed})")
     for split, values in summary.items():
         print(f"  {split:>18}: {int(values['cells']):>7} cells "
               f"({values['fraction']:.1%})")
