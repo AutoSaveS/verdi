@@ -81,19 +81,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"  {split:>18}: {int(values['cells']):>7} cells "
               f"({values['fraction']:.1%})")
 
-    if args.out:
+    if out is not None:
         frame = result.cells.rename("partition").to_frame()
         frame["cross_city_holdout"] = result.holdout
-        os.makedirs(os.path.dirname(args.out), exist_ok=True)
-        frame.to_csv(args.out)
-        print(f"wrote {args.out}")
-    return 0
-
-
-def _with_seed(grid, seed: int):
-    from verdi.data.partition import make_partition as build
-
-    return build(grid, seed=seed)
+        written = write_csv(frame, out)
+        print(f"wrote {written}")
+    return EXIT_OK
 
 
 if __name__ == "__main__":
