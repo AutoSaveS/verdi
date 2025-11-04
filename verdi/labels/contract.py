@@ -126,7 +126,7 @@ def check_label_range(
     for column in columns:
         series = values[column].astype(float)
         array = series.to_numpy(dtype=float)
-        outside = np.isfinite(array) & ((array < low) | (array > high))
+        outside = ~np.isnan(array) & ((array < low) | (array > high))
         if not outside.any():
             continue
         offenders = [(idx, float(val)) for idx, val in series[outside].items()]
