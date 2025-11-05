@@ -646,3 +646,115 @@ def test_completeness_scores_and_rejects_unknown_columns():
         completeness(frame, ["a", "zzz"])
     with pytest.raises(DataError):
         completeness(frame.drop(columns=["a", "b"]))
+
+
+# --- shared fixtures and integration smoke --------------------------------
+
+def test_schema_columns_are_unique_and_cover_the_label_output():
+    declared = columns()
+    assert len(declared) == len(set(declared))
+    assert {"grid_id", "city", "R_A", "R_B", "R_C"} <= set(declared)
+    assert {"R_A_available", "R_B_available", "R_C_available"} <= set(declared)
+    assert "R_fused" not in declared  # fusion is downstream of the schema
+
+
+def test_shared_grid_fixtures_have_the_declared_cell_counts(tiny_grid, study_grid):
+    assert (tiny_grid.n_x, tiny_grid.n_y) == (20, 10)
+    assert (study_grid.n_x, study_grid.n_y) == (100, 50)
+    assert sum(1 for _ in tiny_grid.centres()) == tiny_grid.n_cells
+    assert sum(1 for _ in study_grid.centres()) == study_grid.n_cells
+
+    summary = cell_count_summary(100.0)
+    assert {"nyc", "paris", "melbourne"} <= set(summary)
+    assert all(count > 0 for count in summary.values())
+
+
+def test_schema_table_fixture_validates_and_coerces(schema_table):
+    assert validate_table(schema_table, required=("grid_id", "city")) is schema_table
+    coerced = coerce(schema_table)
+    assert list(coerced.columns) == columns()
+    assert coerced["grid_id"].tolist() == schema_table["grid_id"].tolist()
+    # The fixture carries no labels, so every availability flag must be False.
+    for label in ("R_A", "R_B", "R_C"):
+        assert coerced[f"{label}_available"].eq(False).all()
+
+
+def test_validate_table_rejects_non_dataframes_and_duplicate_column_names(schema_table):
+    with pytest.raises(DataError, match="DataFrame"):
+        validate_table({"grid_id": ["a"]}, required=("grid_id",))
+    duplicated = pd.concat([schema_table, schema_table[["city"]]], axis=1)
+    with pytest.raises(DataError, match="duplicate column names"):
+        validate_table(duplicated, required=("grid_id", "city"))
+
+
+def test_validate_table_reports_every_problem_in_one_pass():
+    bad = _table(x_utm=[50.0, 150.0], lon=[-200.0, 10.0], lat=[95.0, 40.0])
+    bad.loc[1, "grid_id"] = bad.loc[0, "grid_id"]
+    bad["x_utm"] = [50.0, np.inf]
+    with pytest.raises(DataError) as excinfo:
+        validate_table(bad, required=("grid_id", "city", "missing_column"))
+    error = excinfo.value
+    joined = "\n".join(error.problems)
+    assert "missing" in joined
+    assert "duplicate" in joined
+    assert "non-finite" in joined
+    assert "lon" in joined and "lat" in joined
+    assert len(error.problems) >= 4
+
+
+def test_data_errors_record_the_offending_field_and_value(schema_table):
+    with pytest.raises(DataError, match="missing required") as excinfo:
+        validate_table(schema_table.drop(columns=["city"]), required=("grid_id", "city"))
+    assert excinfo.value.field is None
+    assert any("city" in problem for problem in excinfo.value.problems)
+
+    with pytest.raises(DataError, match="non-empty") as excinfo:
+        write_table(schema_table, "")
+    assert excinfo.value.field == "path"
+    assert excinfo.value.value == ""
+
+
+def test_partition_summary_matches_the_made_split(tiny_grid):
+    result = make_partition(tiny_grid, fractions=(0.6, 0.2, 0.2), seed=3)
+    summary = summarise(result)
+    assert summary["train"]["cells"] + summary["validation"]["cells"] + summary["test"]["cells"] == tiny_grid.n_cells
+    assert summary["train"]["fraction"] == pytest.approx(0.6, abs=0.2)
+    assert summary["cross_city_holdout"]["cells"] == int(result.holdout.sum())
+    # The hold-out is drawn from training cells only.
+    assert result.cells[result.holdout].eq("train").all()
+
+
+def test_config_defaults_drive_the_partition(default_config, tiny_grid):
+    assert default_config.delta_m == 100
+    first = make_partition(
+        tiny_grid,
+        fractions=default_config.split_fractions,
+        seed=default_config.partition_seed,
+    )
+    second = make_partition(
+        tiny_grid,
+        fractions=default_config.split_fractions,
+        seed=default_config.partition_seed,
+    )
+    assert first.seed == default_config.partition_seed
+    assert first.cells.equals(second.cells)
+    assert first.holdout.equals(second.holdout)
+    validate_partition(first.blocks, first.cells, first.holdout)
+
+
+def test_cross_city_holdout_state_survives_a_csv_round_trip(tmp_path, tiny_grid):
+    result = make_partition(tiny_grid, fractions=(0.6, 0.2, 0.2), seed=3)
+    frame = pd.DataFrame(
+        {
+            "partition": result.cells,
+            "cross_city_holdout": result.holdout.astype(bool),
+        }
+    )
+    frame.index.name = "grid_id"
+    path = write_table(coerce(pd.DataFrame({"grid_id": frame.index, "city": "nyc"})), str(tmp_path / "base.csv"))
+    assert path.endswith(".csv")
+    frame.to_csv(tmp_path / "partition.csv")
+    reloaded = pd.read_csv(tmp_path / "partition.csv", index_col="grid_id")
+    assert reloaded["partition"].equals(result.cells.rename("partition").reindex(reloaded.index))
+    assert reloaded["cross_city_holdout"].astype(bool).equals(result.holdout.reindex(reloaded.index))
+    validate_partition(result.blocks, reloaded["partition"], reloaded["cross_city_holdout"].astype(bool))

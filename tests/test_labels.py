@@ -1,4 +1,8 @@
-"""Checks of the proxy-label formulas against Supplementary Section S4.3."""
+"""Checks of the proxy-label formulas against Supplementary Section S4.3.
+
+The synthetic census and summer temperature series come from the shared
+fixtures in ``conftest.py`` so every label test draws deterministic data.
+"""
 
 import numpy as np
 import pandas as pd
