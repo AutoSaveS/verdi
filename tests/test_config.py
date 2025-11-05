@@ -480,3 +480,189 @@ def test_partition_validates_its_split_arguments():
         partition.assign_blocks(_StubGrid(), seed=-1)
     with pytest.raises(ConfigError, match="block_cells"):
         partition.superblock_index(_StubGrid(), block_cells=0)
+
+
+# --------------------------------------------------------------------------
+# Primitive validators: regression cover for every reusable guard
+# --------------------------------------------------------------------------
+
+
+def test_primitive_validators_return_the_validated_value():
+    assert validate_int(3, name="n", minimum=1, maximum=5) == 3
+    assert validate_real(2, name="x") == 2.0
+    assert isinstance(validate_real(2, name="x"), float)
+    assert validate_bool(True, name="flag") is True
+    assert validate_nonempty_str("nyc", name="city") == "nyc"
+    assert validate_choice("nyc", name="city", choices=CITIES) == "nyc"
+    assert validate_int_tuple([1, 2], name="hidden", length=2, minimum=1) == (1, 2)
+    assert isinstance(validate_int_tuple([1, 2], name="hidden"), tuple)
+    assert validate_real_tuple((0.5, 0.5), name="weights", length=2) == pytest.approx(
+        (0.5, 0.5)
+    )
+    assert validate_device("cpu") == "cpu"
+    assert validate_device("cuda:2") == "cuda:2"
+    assert validate_device("mps") == "mps"
+
+
+def test_int_validator_rejects_non_integers_bools_and_out_of_range():
+    for bad in (True, 1.5, "3", None):
+        with pytest.raises(ConfigError, match="n must be an integer") as excinfo:
+            validate_int(bad, name="n")
+        assert excinfo.value.field == "n"
+    with pytest.raises(ConfigError, match=r"n must be an integer >= 1"):
+        validate_int(0, name="n", minimum=1)
+    with pytest.raises(ConfigError, match=r"n must be an integer <= 5"):
+        validate_int(6, name="n", maximum=5)
+
+
+def test_real_validator_rejects_bools_strings_and_non_finite_values():
+    for bad in (True, "0.5", None, float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ConfigError) as excinfo:
+            validate_real(bad, name="x")
+        assert excinfo.value.field == "x"
+        assert "real number" in str(excinfo.value) or "finite" in str(excinfo.value)
+
+
+def test_real_validator_reports_the_interval_endpoints():
+    with pytest.raises(ConfigError, match=r"\[0, 1\]"):
+        validate_real(1.5, name="x", minimum=0.0, maximum=1.0)
+    with pytest.raises(ConfigError, match=r"\(0, 1\]"):
+        validate_real(0.0, name="x", minimum=0.0, maximum=1.0, min_inclusive=False)
+    with pytest.raises(ConfigError, match=r"\[0, 1\)"):
+        validate_real(1.0, name="x", minimum=0.0, maximum=1.0, max_inclusive=False)
+    with pytest.raises(ConfigError, match=r"\(0, 1\)"):
+        validate_real(1.0, name="x", minimum=0.0, maximum=1.0,
+                      min_inclusive=False, max_inclusive=False)
+
+
+def test_bool_string_and_choice_validators_reject_bad_values():
+    for bad in (1, 0, "true", None):
+        with pytest.raises(ConfigError, match="True or False") as excinfo:
+            validate_bool(bad, name="flag")
+        assert excinfo.value.field == "flag"
+    for bad in (5, None, "", "   "):
+        with pytest.raises(ConfigError) as excinfo:
+            validate_nonempty_str(bad, name="name")
+        assert excinfo.value.field == "name"
+    with pytest.raises(ConfigError, match="must be one of") as excinfo:
+        validate_choice("boston", name="city", choices=CITIES)
+    assert excinfo.value.field == "city"
+    with pytest.raises(ConfigError, match="must be one of"):
+        validate_choice(1, name="city", choices=CITIES)
+
+
+def test_device_validator_accepts_only_documented_devices():
+    for bad in ("gpu", "cuda:", "cuda:x", "CPU", "", 3):
+        with pytest.raises(ConfigError, match="device") as excinfo:
+            validate_device(bad)
+        assert excinfo.value.field == "device"
+
+
+def test_tuple_validators_reject_scalars_strings_mappings_and_bad_entries():
+    for bad in ("12", b"12", {"a": 1}, 5, None):
+        with pytest.raises(ConfigError, match="sequence of integers"):
+            validate_int_tuple(bad, name="hidden")
+    with pytest.raises(ConfigError, match="must contain 2 integers"):
+        validate_int_tuple((1,), name="hidden", length=2)
+    with pytest.raises(ConfigError, match=r"hidden\[0\] must be an integer >= 1"):
+        validate_int_tuple((0, 2), name="hidden", minimum=1)
+
+    for bad in ("12", {"a": 1}, 5, None):
+        with pytest.raises(ConfigError, match="sequence of numbers"):
+            validate_real_tuple(bad, name="weights")
+    with pytest.raises(ConfigError, match="must contain 3 numbers"):
+        validate_real_tuple((0.5, 0.5), name="weights", length=3)
+    with pytest.raises(ConfigError, match=r"weights\[1\] must be a real number"):
+        validate_real_tuple((0.5, "0.5"), name="weights")
+    with pytest.raises(ConfigError, match=r"weights\[0\]"):
+        validate_real_tuple((float("nan"),), name="weights")
+
+
+# --------------------------------------------------------------------------
+# Every configuration field reports itself in a single ConfigError
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mapping, field",
+    [
+        ({"city": "boston"}, "city"),
+        ({"data_dir": ""}, "data_dir"),
+        ({"output_dir": "  "}, "output_dir"),
+        ({"delta_m": -5}, "delta_m"),
+        ({"cross_city_holdout": 0.0}, "cross_city_holdout"),
+        ({"partition_seed": -1}, "partition_seed"),
+        ({"superblock_cells": 0}, "superblock_cells"),
+        ({"split_fractions": (0.5, 0.5, 0.5)}, "split_fractions"),
+        ({"stage1": {"latent_dim": 5}}, "stage1.latent_dim"),
+        ({"stage1": {"hidden": (128,)}}, "stage1.hidden"),
+        ({"stage2": {"dropout": 1.0}}, "stage2.dropout"),
+        ({"stage3": {"covariance_type": "diagonal"}}, "stage3.covariance_type"),
+        ({"training": {"batch_size": 0}}, "training.batch_size"),
+        ({"training": {"loss_weights": (0.0, 0.0, 0.0)}}, "training.loss_weights"),
+        ({"metrics": {"ece_bins": 1}}, "metrics.ece_bins"),
+    ],
+)
+def test_every_config_field_names_itself_in_the_error(mapping, field):
+    with pytest.raises(ConfigError) as excinfo:
+        Config.from_mapping(mapping)
+    assert excinfo.value.field == field
+    assert field in str(excinfo.value)
+
+
+def test_section_configs_reject_a_missing_required_value():
+    with pytest.raises(ConfigError, match="training.device"):
+        TrainingConfig(device="")
+    with pytest.raises(ConfigError, match="stage3.base_model"):
+        Stage3Config(base_model="")
+    with pytest.raises(ConfigError, match="metrics.deepeval_bertscore_model"):
+        MetricsConfig(deepeval_bertscore_model="   ")
+
+
+def test_load_config_override_errors_are_aggregated_and_validated():
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(city="boston", delta_m=0)
+    fields = {field for field in ("city", "delta_m") if field in str(excinfo.value)}
+    assert fields == {"city", "delta_m"}
+    assert len(excinfo.value.problems) >= 2
+
+    with pytest.raises(ConfigError, match="unknown configuration key"):
+        load_config(unknown_setting=1)
+
+
+def test_validated_config_round_trips_through_to_dict():
+    config = Config(
+        city="melbourne",
+        delta_m=250.0,
+        split_fractions=(0.6, 0.2, 0.2),
+        cross_city_holdout=0.2,
+        partition_seed=7,
+        superblock_cells=4,
+    )
+    restored = Config.from_mapping(config.to_dict())
+    assert restored == config
+    assert restored.to_dict() == config.to_dict()
+
+
+# --------------------------------------------------------------------------
+# The shared error hierarchy
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("error_type", [ConfigError, DataError, LabelError, ModelError])
+def test_every_error_type_aggregates_problems(error_type):
+    assert issubclass(error_type, VerdiError)
+    error = error_type.from_problems(["first", "second"], header="invalid inputs")
+    assert error.problems == ("first", "second")
+    assert "invalid inputs" in str(error)
+    assert "  - first" in str(error)
+    assert "  - second" in str(error)
+    with pytest.raises(ValueError):
+        error_type.from_problems([])
+
+
+def test_data_label_and_model_errors_are_value_errors():
+    assert issubclass(LabelError, ValueError)
+    assert issubclass(ModelError, ValueError)
+    assert not issubclass(DataError, ValueError)
+    assert not issubclass(ConfigError, ValueError)

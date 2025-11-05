@@ -8,6 +8,7 @@ from verdi.config import SPLIT_FRACTIONS
 from verdi.data import (
     Grid,
     assign_points,
+    cell_count_summary,
     city_grid,
     coerce,
     columns,
