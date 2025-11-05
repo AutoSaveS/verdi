@@ -34,10 +34,12 @@ from verdi.config import (
     validate_int_tuple,
     validate_nonempty_str,
     validate_path,
+    validate_real,
+    validate_real_tuple,
     validate_seed,
     validate_split_fractions,
 )
-from verdi.errors import ConfigError, VerdiError
+from verdi.errors import ConfigError, DataError, LabelError, ModelError, VerdiError
 
 
 # --------------------------------------------------------------------------
