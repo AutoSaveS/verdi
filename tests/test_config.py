@@ -25,6 +25,8 @@ from verdi.config import (
     Stage3Config,
     TrainingConfig,
     load_config,
+    validate_bool,
+    validate_choice,
     validate_config,
     validate_fraction,
     validate_path,

@@ -131,7 +131,9 @@ def sigmoid(x: np.ndarray) -> np.ndarray:
     while a z-score on a species with a tiny spread easily reaches that range.
     """
     values = np.asarray(x, dtype=float)
-    return np.exp(-np.logaddexp(0.0, -values))
+    with np.errstate(invalid="ignore"):
+        # NaN z-scores (single-cell or zero-spread species) propagate silently.
+        return np.exp(-np.logaddexp(0.0, -values))
 
 
 def grid_r_c(
