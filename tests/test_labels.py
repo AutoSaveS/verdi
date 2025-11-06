@@ -23,7 +23,10 @@ from verdi.labels import (
     harmonise_health,
     retention,
     species_baseline,
+    tree_composite,
+    valid_pair,
 )
+from verdi.labels.fusion import fuse, normalised_weight_vector, weighted_fusion
 
 
 def _trees(n=600, per_grid=10, seed=0):
