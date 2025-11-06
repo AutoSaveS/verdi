@@ -29,19 +29,9 @@ from verdi.labels import (
 from verdi.labels.fusion import fuse, normalised_weight_vector, weighted_fusion
 
 
-def _trees(n=600, per_grid=10, seed=0):
-    rng = np.random.default_rng(seed)
-    grids = [f"g{k:03d}" for k in range(n // per_grid)]
-    return pd.DataFrame(
-        {
-            "grid_id": np.repeat(grids, per_grid),
-            "species": "Platanus x acerifolia",
-            "health_grade": rng.choice(["Good", "Fair", "Poor"], n),
-            "ndvi": rng.uniform(0.2, 0.8, n),
-            "dbh_cm": rng.uniform(10, 60, n),
-        }
-    )
-
+# ---------------------------------------------------------------------------
+# R*_A
+# ---------------------------------------------------------------------------
 
 def test_health_mapping_matches_table_s7():
     grades = pd.Series(["Good", "Fair", "Poor"])
@@ -50,7 +40,7 @@ def test_health_mapping_matches_table_s7():
 
 
 def test_paris_has_no_health_field():
-    with pytest.raises(ValueError):
+    with pytest.raises(LabelError, match="no census health field"):
         harmonise_health(pd.Series(["Good"]), "paris")
 
 
