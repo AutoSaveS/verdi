@@ -8,8 +8,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from verdi.errors import LabelError
 from verdi.labels import (
     NdviPair,
+    combine_availability_weighted,
+    combine_equal,
+    combine_fixed_weights,
+    combine_learnable_weights,
+    daily_tmax,
     detect_heat_events,
     grid_r_a,
     grid_r_b,
