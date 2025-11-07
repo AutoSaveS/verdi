@@ -44,12 +44,23 @@ def test_paris_has_no_health_field():
         harmonise_health(pd.Series(["Good"]), "paris")
 
 
-def test_r_a_is_a_rank_in_the_unit_interval():
-    trees = _trees()
-    values = grid_r_a(trees, "nyc", canopy_area_col=None)
+def test_harmonise_health_rejects_unknown_city_unmapped_grade_and_non_series():
+    with pytest.raises(LabelError, match="no health-grade mapping"):
+        harmonise_health(pd.Series(["Good"]), "atlantis")
+    with pytest.raises(LabelError, match="no harmonised value") as excinfo:
+        harmonise_health(pd.Series(["Good", "Excellent"]), "nyc")
+    assert excinfo.value.label == "R_A"
+    assert any("Excellent" in problem for problem in excinfo.value.problems)
+    with pytest.raises(LabelError, match="pandas Series"):
+        harmonise_health(["Good"], "nyc")
+
+
+def test_r_a_is_a_rank_in_the_unit_interval(tree_census):
+    values = grid_r_a(tree_census, "nyc", canopy_area_col=None)
     assert values.notna().all()
     assert values.min() == pytest.approx(1.0 / len(values))
     assert values.max() == pytest.approx(1.0)
+    assert values.name == "R_A"
 
 
 def test_r_a_min_species_threshold():
