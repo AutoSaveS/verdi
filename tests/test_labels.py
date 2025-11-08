@@ -65,7 +65,7 @@ def test_r_a_is_a_rank_in_the_unit_interval(tree_census):
 
 def test_r_a_min_species_threshold(tree_census):
     """Species below 500 individuals are not scored."""
-    small = _trees(n=100, per_grid=10)
+    small = tree_census.iloc[:100]
     assert grid_r_a(small, "nyc", canopy_area_col=None).isna().all()
 
 
