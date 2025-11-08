@@ -69,6 +69,46 @@ def test_r_a_min_species_threshold(tree_census):
     assert grid_r_a(small, "nyc", canopy_area_col=None).isna().all()
 
 
+def test_tree_composite_marks_small_species_ineligible(tree_census):
+    mixed = tree_census.copy()
+    mixed.loc[mixed.index[:500], "species"] = "Platanus x acerifolia"
+    mixed.loc[mixed.index[500:], "species"] = "Acer platanoides"
+    out = tree_composite(mixed, "nyc")
+    assert out.loc[mixed.index[:500], "eligible"].all()
+    assert not out.loc[mixed.index[500:], "eligible"].any()
+    assert out.loc[mixed.index[500:], "P_i"].isna().all()
+
+
+def test_tree_composite_handles_an_empty_census(tree_census):
+    out = tree_composite(tree_census.iloc[0:0], "nyc")
+    assert out.empty
+    assert {"health", "eligible", "n_pct", "d_pct", "P_i"} <= set(out.columns)
+
+
+def test_grid_r_a_validates_tree_columns_and_canopy_areas(tree_census):
+    with pytest.raises(LabelError, match="pandas DataFrame"):
+        grid_r_a([1, 2], "nyc")
+    with pytest.raises(LabelError, match="missing"):
+        grid_r_a(tree_census.drop(columns=["ndvi"]), "nyc", canopy_area_col=None)
+    bad_dbh = tree_census.copy()
+    bad_dbh["dbh_cm"] = bad_dbh["dbh_cm"].astype(str)
+    with pytest.raises(LabelError, match="numeric"):
+        grid_r_a(bad_dbh, "nyc", canopy_area_col=None)
+    negative = tree_census.copy()
+    negative.loc[negative.index[0], "canopy_area_m2"] = -1.0
+    with pytest.raises(LabelError, match="negative") as excinfo:
+        grid_r_a(negative, "nyc")
+    assert excinfo.value.label == "R_A"
+    bad_area = tree_census.copy()
+    bad_area["canopy_area_m2"] = "wide"
+    with pytest.raises(LabelError, match="numeric"):
+        grid_r_a(bad_area, "nyc")
+
+
+# ---------------------------------------------------------------------------
+# R*_B
+# ---------------------------------------------------------------------------
+
 def test_retention_formula_and_floor():
     assert retention(0.5, 0.4) == pytest.approx(0.8)          # |0.4-0.5| / 0.5
     assert retention(0.1, 0.4) == pytest.approx(0.0)          # denominator floored at 0.2
