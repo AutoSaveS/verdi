@@ -120,8 +120,12 @@ def test_retention_is_clipped():
     assert retention(0.2, 1.0) == pytest.approx(0.0)
 
 
-def _summer_series(seed: int = 0, days: int = 60):
-    """A wavy baseline with one three-day heat spike.
+def test_retention_rejects_a_non_positive_or_non_finite_floor():
+    for bad in (0.0, -0.1, float("nan"), float("inf")):
+        with pytest.raises(LabelError, match="floor"):
+            retention(0.5, 0.4, floor=bad)
+    assert np.isnan(retention(float("nan"), 0.4))
+    assert np.isnan(retention(0.5, np.inf))
 
     Sixty days are used because the 95th percentile then sits just above the
     fourth-largest value, so exactly the three spike days qualify: at thirty
