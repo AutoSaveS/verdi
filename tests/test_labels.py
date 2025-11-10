@@ -127,16 +127,6 @@ def test_retention_rejects_a_non_positive_or_non_finite_floor():
     assert np.isnan(retention(float("nan"), 0.4))
     assert np.isnan(retention(0.5, np.inf))
 
-    Sixty days are used because the 95th percentile then sits just above the
-    fourth-largest value, so exactly the three spike days qualify: at thirty
-    days the percentile lands inside the spike and only two days remain above
-    it. The spike sits well above every baseline value.
-    """
-    rng = np.random.default_rng(seed)
-    index = pd.date_range("2020-06-01", periods=days, freq="D")
-    baseline = 24.0 + 3.0 * np.sin(np.arange(days) / 3.0) + rng.normal(0, 0.5, days)
-    baseline[30:33] = [45.0, 46.0, 45.5]
-    return pd.Series(baseline, index=index)
 
 
 def test_heat_events_need_consecutive_days():
