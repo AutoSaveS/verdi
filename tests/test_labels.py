@@ -128,11 +128,9 @@ def test_retention_rejects_a_non_positive_or_non_finite_floor():
     assert np.isnan(retention(0.5, np.inf))
 
 
-
-def test_heat_events_need_consecutive_days():
-    tmax = _summer_series()
-    threshold = float(np.percentile(tmax, 95))
-    above = tmax[tmax > threshold]
+def test_heat_events_need_consecutive_days(summer_tmax):
+    threshold = float(np.percentile(summer_tmax, 95))
+    above = summer_tmax[summer_tmax > threshold]
     assert len(above) == 3, "the fixture must leave three days above the threshold"
 
     events = detect_heat_events(tmax, percentile=95, min_days=3)
