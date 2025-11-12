@@ -133,7 +133,7 @@ def test_heat_events_need_consecutive_days(summer_tmax):
     above = summer_tmax[summer_tmax > threshold]
     assert len(above) == 3, "the fixture must leave three days above the threshold"
 
-    events = detect_heat_events(tmax, percentile=95, min_days=3)
+    events = detect_heat_events(summer_tmax, percentile=95, min_days=3)
     assert events == [(pd.Timestamp("2020-07-01"), pd.Timestamp("2020-07-03"))]
     assert detect_heat_events(tmax, percentile=95, min_days=5) == []
 
