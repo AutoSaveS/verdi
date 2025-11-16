@@ -135,7 +135,7 @@ def test_heat_events_need_consecutive_days(summer_tmax):
 
     events = detect_heat_events(summer_tmax, percentile=95, min_days=3)
     assert events == [(pd.Timestamp("2020-07-01"), pd.Timestamp("2020-07-03"))]
-    assert detect_heat_events(tmax, percentile=95, min_days=5) == []
+    assert detect_heat_events(summer_tmax, percentile=95, min_days=5) == []
 
 
 def test_heat_events_percentile_and_min_days_are_parameters():
