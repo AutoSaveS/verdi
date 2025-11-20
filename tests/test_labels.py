@@ -138,8 +138,7 @@ def test_heat_events_need_consecutive_days(summer_tmax):
     assert detect_heat_events(summer_tmax, percentile=95, min_days=5) == []
 
 
-def test_heat_events_percentile_and_min_days_are_parameters():
-    tmax = _summer_series()
+def test_heat_events_percentile_and_min_days_are_parameters(summer_tmax):
     days = lambda evs: sum((end - start).days + 1 for start, end in evs)
     assert days(detect_heat_events(tmax, percentile=80, min_days=1)) > 0
     assert days(detect_heat_events(tmax, percentile=99, min_days=3)) == 0
