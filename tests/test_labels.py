@@ -140,8 +140,54 @@ def test_heat_events_need_consecutive_days(summer_tmax):
 
 def test_heat_events_percentile_and_min_days_are_parameters(summer_tmax):
     days = lambda evs: sum((end - start).days + 1 for start, end in evs)
-    assert days(detect_heat_events(tmax, percentile=80, min_days=1)) > 0
-    assert days(detect_heat_events(tmax, percentile=99, min_days=3)) == 0
+    assert days(detect_heat_events(summer_tmax, percentile=80, min_days=1)) > 0
+    assert days(detect_heat_events(summer_tmax, percentile=99, min_days=3)) == 0
+    assert detect_heat_events(summer_tmax.iloc[0:0]) == []
+
+
+def test_detect_heat_events_validates_percentile_and_min_days(summer_tmax):
+    for bad in (0.0, 100.0, -5.0, float("nan")):
+        with pytest.raises(LabelError, match="percentile"):
+            detect_heat_events(summer_tmax, percentile=bad)
+    for bad in (0, -1, True, 2.5):
+        with pytest.raises(LabelError, match="min_days"):
+            detect_heat_events(summer_tmax, min_days=bad)
+
+
+def test_daily_tmax_aggregates_by_calendar_day_and_validates_input():
+    index = pd.date_range("2020-07-01", periods=48, freq="h")
+    temperature = pd.Series(np.linspace(290.0, 300.0, 48), index=index)
+    daily = daily_tmax(temperature)
+    assert len(daily) == 2
+    assert daily.iloc[0] == pytest.approx(temperature.iloc[:24].max())
+    assert daily.iloc[1] == pytest.approx(temperature.iloc[24:].max())
+
+    with pytest.raises(LabelError, match="pandas Series"):
+        daily_tmax([1.0, 2.0])
+    with pytest.raises(TypeError):
+        daily_tmax(pd.Series([1.0, 2.0]))
+    with pytest.raises(LabelError, match="numeric"):
+        daily_tmax(pd.Series(["a", "b"], index=pd.date_range("2020-07-01", periods=2, freq="D")))
+
+
+def test_ndvi_pair_and_valid_pair_validate_their_arguments():
+    with pytest.raises(LabelError, match="grid cell"):
+        NdviPair("  ", pd.Timestamp("2020-07-01"), 2, 3, 0.5, 0.4)
+    for bad_cloud in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(LabelError, match="cloud_pct"):
+            NdviPair("c1", pd.Timestamp("2020-07-01"), 2, 3, 0.5, 0.4, cloud_pct=bad_cloud)
+
+    good = NdviPair("c1", pd.Timestamp("2020-07-01"), 2, 3, 0.5, 0.4, cloud_pct=5.0)
+    assert valid_pair(good) is True
+    assert valid_pair(good, window_days=1) is False
+    with pytest.raises(LabelError, match="window_days"):
+        valid_pair(good, window_days=-1)
+    with pytest.raises(LabelError, match="window_days"):
+        valid_pair(good, window_days=True)
+    with pytest.raises(LabelError, match="cloud_max_pct"):
+        valid_pair(good, cloud_max_pct=-0.1)
+    with pytest.raises(LabelError, match="cloud_max_pct"):
+        valid_pair(good, cloud_max_pct=float("nan"))
 
 
 def test_grid_r_b_uses_only_usable_pairs():
