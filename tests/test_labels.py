@@ -199,6 +199,31 @@ def test_grid_r_b_uses_only_usable_pairs():
     assert np.isnan(out["c2"]) and np.isnan(out["c3"])
 
 
+def test_grid_r_b_combines_multiple_events_by_case():
+    early = NdviPair("c1", pd.Timestamp("2020-06-01"), 2, 3, 0.70, 0.60)
+    late = NdviPair("c1", pd.Timestamp("2020-08-01"), 2, 3, 0.80, 0.50)
+    mean = grid_r_b([early, late], ["c1"], case="mean")
+    last = grid_r_b([early, late], ["c1"], case="last")
+    assert mean.loc["c1"] == pytest.approx(
+        (retention(0.70, 0.60) + retention(0.80, 0.50)) / 2.0
+    )
+    assert last.loc["c1"] == pytest.approx(retention(0.80, 0.50))
+
+
+def test_grid_r_b_validates_case_and_grid_ids():
+    pair = NdviPair("c1", pd.Timestamp("2020-07-01"), 2, 3, 0.55, 0.48)
+    with pytest.raises(LabelError, match="case must be"):
+        grid_r_b([pair], ["c1"], case="median")
+    with pytest.raises(LabelError, match="repeats"):
+        grid_r_b([pair], ["c1", "c1"])
+    with pytest.raises(LabelError, match="not in grid_ids"):
+        grid_r_b([pair], ["c2"])
+
+
+# ---------------------------------------------------------------------------
+# R*_C
+# ---------------------------------------------------------------------------
+
 def test_species_baseline_statistic_is_explicit():
     ndvi = pd.Series([0.2, 0.4, 0.9])
     species = pd.Series(["s"] * 3)
