@@ -231,7 +231,7 @@ def test_species_baseline_statistic_is_explicit():
     mean = species_baseline(ndvi, species, "mean")
     assert median.loc["s", "baseline"] == pytest.approx(0.4)
     assert mean.loc["s", "baseline"] == pytest.approx(0.5)
-    with pytest.raises(ValueError):
+    with pytest.raises(LabelError, match="baseline statistic"):
         species_baseline(ndvi, species, "mode")
 
 
