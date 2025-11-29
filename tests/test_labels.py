@@ -241,5 +241,246 @@ def test_r_c_is_a_sigmoid_ratio():
     values = grid_r_c(ndvi, pd.Series(["s"] * 6, index=index))
     assert values.notna().all()
     assert values.between(0.0, 1.0).all()
-    # Above the baseline gives > 0.5, below gives < 0.5.
-    assert (values[ndvi > ndvi.median()] > 0.5).all()
+    # Above the baseline gives > 0.5, below gives < 0.5 before min-max scaling.
+    raw = grid_r_c(ndvi, pd.Series(["s"] * 6, index=index), apply_minmax=False)
+    assert (raw[ndvi > ndvi.median()] > 0.5).all()
+
+
+def test_grid_r_c_returns_nan_for_single_or_constant_species():
+    index = list("abcd")
+    ndvi = pd.Series([0.5, 0.5, 0.4, 0.6], index=index)
+    species = pd.Series(["solo", "same", "same", "other"], index=index)
+    out = grid_r_c(ndvi, species)
+    # Single-cell species have zero spread, so no z-score (and no label) exists.
+    assert np.isnan(out.loc["a"]) and np.isnan(out.loc["d"])
+    assert out.loc["b"] == pytest.approx(0.7310585786300049)
+    assert out.loc["c"] == pytest.approx(0.2689414213699951)
+
+    scaled = grid_r_c(ndvi, species, apply_minmax=True)
+    assert scaled.loc["b"] == pytest.approx(1.0)
+    assert scaled.loc["c"] == pytest.approx(0.0)
+
+    flat = pd.Series([0.4, 0.4, 0.4], index=list("xyz"))
+    assert grid_r_c(flat, pd.Series(["s"] * 3, index=list("xyz"))).isna().all()
+
+
+def test_grid_r_c_validates_inputs_and_baselines():
+    index = ["a", "b", "c"]
+    ndvi = pd.Series([0.5, 0.6, 0.4], index=index)
+    species = pd.Series(["s", "s", "s"], index=index)
+    with pytest.raises(LabelError, match="Series"):
+        grid_r_c([0.5, 0.6], species)
+    with pytest.raises(LabelError, match="numeric"):
+        grid_r_c(pd.Series(["a", "b"], index=["a", "b"]),
+                 pd.Series(["s", "s"], index=["a", "b"]))
+    duplicated = pd.Series([0.5, 0.6], index=["a", "a"])
+    with pytest.raises(LabelError, match="repeated"):
+        grid_r_c(duplicated, pd.Series(["s", "s"], index=["a", "a"]))
+    with pytest.raises(LabelError, match="indexed differently"):
+        grid_r_c(ndvi, species.iloc[:2])
+    with pytest.raises(LabelError, match="pandas DataFrame"):
+        grid_r_c(ndvi, species, baselines=pd.Series([0.5]))
+    with pytest.raises(LabelError, match="missing"):
+        grid_r_c(ndvi, species,
+                 baselines=pd.DataFrame({"baseline": [0.5]}, index=["s"]))
+    assert grid_r_c(ndvi.iloc[0:0], species.iloc[0:0]).empty
+
+
+# ---------------------------------------------------------------------------
+# Label contract and fusion strategies
+# ---------------------------------------------------------------------------
+
+def test_label_contract_rejects_out_of_range_nan_and_infinite_values(label_table):
+    for value in (1.2, -0.1, float("inf"), float("-inf")):
+        bad = label_table.copy()
+        bad.loc["c0", "R_A"] = value
+        with pytest.raises(LabelError, match=r"\[0, 1\]"):
+            combine_equal(bad)
+    # NaN means "unavailable" and is always allowed.
+    assert combine_equal(label_table).notna().sum() == 5
+
+
+def test_label_contract_rejects_non_numeric_missing_and_repeated_cells(label_table):
+    non_numeric = label_table.copy()
+    non_numeric["R_B"] = "high"
+    with pytest.raises(LabelError, match="not numeric"):
+        combine_equal(non_numeric)
+
+    with pytest.raises(LabelError, match="missing"):
+        combine_equal(label_table.drop(columns=["R_C"]))
+    with pytest.raises(LabelError, match="repeats"):
+        combine_equal(pd.concat([label_table, label_table.iloc[:1]]))
+    with pytest.raises(LabelError, match="DataFrame"):
+        combine_equal([1.0, 2.0, 3.0])
+    with pytest.raises(LabelError, match="at least one label"):
+        combine_equal(label_table, columns=())
+    with pytest.raises(LabelError, match="more than once"):
+        combine_equal(label_table, columns=("R_A", "R_A"))
+
+
+def test_combine_equal_and_availability_weighted_skip_missing_labels(label_table):
+    equal = combine_equal(label_table)
+    assert equal.loc["c0"] == pytest.approx((0.90 + 0.50 + 0.20) / 3.0)
+    assert equal.loc["c2"] == pytest.approx((0.70 + 0.40) / 2.0)
+    assert equal.loc["c3"] == pytest.approx((0.40 + 0.50) / 2.0)
+    assert np.isnan(equal.loc["c5"])
+
+    weighted = combine_availability_weighted(label_table)
+    pd.testing.assert_series_equal(weighted, equal, check_names=False)
+
+
+def test_availability_weighted_applies_quality_and_validates_it(label_table):
+    quality = pd.DataFrame(
+        {"R_A": 1.0, "R_B": 0.0, "R_C": 0.5}, index=label_table.index
+    )
+    fused = combine_availability_weighted(label_table, quality=quality)
+    assert fused.loc["c0"] == pytest.approx((0.90 * 1.0 + 0.20 * 0.5) / 1.5)
+    assert fused.loc["c2"] == pytest.approx((0.70 * 1.0 + 0.40 * 0.5) / 1.5)
+    assert fused.loc["c3"] == pytest.approx(0.50)       # only R_C carries weight
+    assert np.isnan(fused.loc["c5"])
+
+    bad_quality = quality.copy()
+    bad_quality.loc["c0", "R_A"] = 1.5
+    with pytest.raises(LabelError, match="quality"):
+        combine_availability_weighted(label_table, quality=bad_quality)
+    misaligned = quality.drop(index="c5")
+    with pytest.raises(LabelError, match="quality"):
+        combine_availability_weighted(label_table, quality=misaligned)
+    with pytest.raises(LabelError, match="quality"):
+        combine_availability_weighted(label_table, quality=[1.0, 1.0, 1.0])
+
+
+def test_fixed_weights_renormalise_over_available_labels(label_table):
+    weights = {"R_A": 0.3, "R_B": 0.3, "R_C": 0.4}
+    fused = combine_fixed_weights(label_table, weights)
+    assert fused.loc["c0"] == pytest.approx(0.3 * 0.90 + 0.3 * 0.50 + 0.4 * 0.20)
+    assert fused.loc["c2"] == pytest.approx((0.3 * 0.70 + 0.4 * 0.40) / 0.7)
+    assert fused.loc["c3"] == pytest.approx((0.3 * 0.40 + 0.4 * 0.50) / 0.7)
+    assert np.isnan(fused.loc["c5"])
+
+    # The scale of the weight vector does not change the result.
+    scaled = combine_fixed_weights(label_table, {"R_A": 0.75, "R_B": 0.75, "R_C": 1.0})
+    pd.testing.assert_series_equal(scaled, fused, check_names=False)
+    assert normalised_weight_vector({"R_A": 1, "R_B": 1, "R_C": 2}) == pytest.approx(
+        (0.25, 0.25, 0.5)
+    )
+    pd.testing.assert_series_equal(
+        weighted_fusion(label_table, weights), fused, check_names=False
+    )
+
+
+def test_fixed_weights_require_unit_sum_on_request(label_table):
+    unit = {"R_A": 0.3, "R_B": 0.3, "R_C": 0.4}
+    combine_fixed_weights(label_table, unit, require_unit_sum=True)
+    with pytest.raises(LabelError, match="not 1"):
+        combine_fixed_weights(label_table, {"R_A": 1.0, "R_B": 1.0, "R_C": 2.0},
+                              require_unit_sum=True)
+
+
+@pytest.mark.parametrize(
+    "weights, match",
+    [
+        ({"R_A": 0.5, "R_B": 0.5}, "no weight"),
+        ({"R_A": 0.4, "R_B": 0.3, "R_C": 0.3, "R_D": 0.0}, "not being fused"),
+        ({"R_A": -0.1, "R_B": 0.6, "R_C": 0.5}, ">= 0"),
+        ({"R_A": float("nan"), "R_B": 0.5, "R_C": 0.5}, "finite"),
+        ({"R_A": True, "R_B": 0.5, "R_C": 0.5}, "real number"),
+        ({"R_A": 0.0, "R_B": 0.0, "R_C": 0.0}, "sum to 0"),
+        ([0.3, 0.3, 0.4], "mapping"),
+    ],
+)
+def test_fixed_weights_reject_invalid_weight_vectors(label_table, weights, match):
+    with pytest.raises(LabelError, match=match) as excinfo:
+        combine_fixed_weights(label_table, weights)
+    assert "weights" in str(excinfo.value)
+
+
+def test_learnable_weights_softmax_masks_unavailable_labels(label_table):
+    alpha = pd.DataFrame(1.0, index=label_table.index, columns=["R_A", "R_B", "R_C"])
+    equal = combine_learnable_weights(label_table, alpha)
+    assert equal.loc["c0"] == pytest.approx((0.90 + 0.50 + 0.20) / 3.0)
+    assert equal.loc["c2"] == pytest.approx((0.70 + 0.40) / 2.0)
+    assert np.isnan(equal.loc["c5"])
+
+    shifted_alpha = alpha.copy()
+    shifted_alpha.loc["c0", "R_A"] = 2.0
+    shifted = combine_learnable_weights(label_table, shifted_alpha)
+    assert shifted.loc["c0"] > equal.loc["c0"]
+    assert shifted.loc["c1"] == pytest.approx(equal.loc["c1"])
+
+    # A NaN logit on an unavailable label is ignored; on an available label it fails.
+    harmless = alpha.copy()
+    harmless.loc["c5", :] = np.nan
+    harmless.loc["c3", "R_A"] = np.nan
+    pd.testing.assert_series_equal(
+        combine_learnable_weights(label_table, harmless), equal, check_names=False
+    )
+    poisoned = alpha.copy()
+    poisoned.loc["c0", "R_A"] = np.nan
+    with pytest.raises(LabelError, match="non-finite logit"):
+        combine_learnable_weights(label_table, poisoned)
+
+
+def test_learnable_weights_validate_the_logit_frame(label_table):
+    alpha = pd.DataFrame(1.0, index=label_table.index, columns=["R_A", "R_B", "R_C"])
+    with pytest.raises(LabelError, match="DataFrame"):
+        combine_learnable_weights(label_table, [1.0, 1.0, 1.0])
+    with pytest.raises(LabelError, match="missing"):
+        combine_learnable_weights(label_table, alpha.drop(columns=["R_C"]))
+    with pytest.raises(LabelError, match="indexed differently"):
+        combine_learnable_weights(label_table, alpha.iloc[:-1])
+    non_numeric = alpha.copy()
+    non_numeric["R_B"] = "high"
+    with pytest.raises(LabelError, match="not numeric"):
+        combine_learnable_weights(label_table, non_numeric)
+
+
+def test_fuse_dispatches_each_strategy_and_reports_bad_arguments(label_table):
+    pd.testing.assert_series_equal(
+        fuse(label_table, "R_C_only"), label_table["R_C"], check_names=False
+    )
+    pd.testing.assert_series_equal(
+        fuse(label_table, "equal_available"),
+        fuse(label_table, "availability_weighted"),
+        check_names=False,
+    )
+    weights = {"R_A": 1.0, "R_B": 1.0, "R_C": 2.0}
+    pd.testing.assert_series_equal(
+        fuse(label_table, "fixed_weights", weights=weights),
+        combine_fixed_weights(label_table, weights),
+        check_names=False,
+    )
+    alpha = pd.DataFrame(0.0, index=label_table.index, columns=["R_A", "R_B", "R_C"])
+    pd.testing.assert_series_equal(
+        fuse(label_table, "multi_head", alpha=alpha),
+        combine_learnable_weights(label_table, alpha),
+        check_names=False,
+    )
+
+    with pytest.raises(LabelError, match="unknown fusion strategy"):
+        fuse(label_table, "majority")
+    with pytest.raises(LabelError, match="does not use"):
+        fuse(label_table, "R_C_only", weights=weights)
+    with pytest.raises(LabelError, match="needs the per-cell logits"):
+        fuse(label_table, "multi_head")
+    with pytest.raises(LabelError, match="needs weights"):
+        fuse(label_table, "fixed_weights")
+    with pytest.raises(LabelError, match="needs the R_C column"):
+        fuse(label_table, "R_C_only", columns=("R_A", "R_B"))
+
+
+def test_fusion_handles_empty_frames(label_table):
+    empty = label_table.iloc[0:0]
+    cases = [
+        ("R_C_only", {}),
+        ("equal_available", {}),
+        ("availability_weighted", {}),
+        ("fixed_weights", {"weights": {"R_A": 1.0, "R_B": 1.0, "R_C": 1.0}}),
+        ("multi_head", {"alpha": empty}),
+    ]
+    for strategy, kwargs in cases:
+        result = fuse(empty, strategy, **kwargs)
+        assert result.empty
+        assert result.dtype == float
+    assert np.isnan(combine_equal(empty)).all()
+    assert np.isnan(combine_availability_weighted(empty)).all()
