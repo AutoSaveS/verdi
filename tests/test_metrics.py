@@ -3,6 +3,10 @@
 import numpy as np
 import pytest
 
+# ``verdi.eval.metrics`` imports PyTorch; skip cleanly where it is unavailable
+# so the rest of the suite still collects and runs.
+torch = pytest.importorskip("torch")
+
 from verdi.eval.metrics import (
     LINKED_PAIRS,
     UNLINKED_MAX_R2,
