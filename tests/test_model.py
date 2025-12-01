@@ -2,7 +2,10 @@
 
 import numpy as np
 import pytest
-import torch
+
+# The stages and losses run on PyTorch; skip the module where it is unavailable
+# so the rest of the suite still collects and runs.
+torch = pytest.importorskip("torch")
 
 from verdi.config import Stage3Config
 from verdi.errors import ModelError
