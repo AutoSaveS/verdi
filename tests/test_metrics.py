@@ -524,3 +524,39 @@ def test_acceptance_criteria_handle_nan_statistics_and_boundaries():
     assert criteria.c3(0.05) is False               # strict gap < threshold
     assert criteria.c3(float("nan")) is False
     assert criteria.c3(float("inf")) is False
+
+
+# --------------------------------------------------------------------------
+# End-to-end metric smoke test
+# --------------------------------------------------------------------------
+
+def test_metric_suite_on_one_synthetic_experiment(rng):
+    y_true = rng.uniform(0.2, 0.8, 120)
+    y_pred = np.clip(y_true + rng.normal(0.0, 0.05, 120), 0.0, 1.0)
+
+    assert 0.0 < r2_score(y_true, y_pred) <= 1.0
+    assert 0.0 <= mae(y_true, y_pred) <= rmse(y_true, y_pred)
+    effect = cohens_d(y_true, y_pred, paired=True)
+    assert np.isfinite(effect)
+
+    lo, hi = paired_bootstrap_ci(y_true, y_pred, n=500, seed=0)
+    assert lo <= float((y_true - y_pred).mean()) <= hi
+
+    mean_pred = float(y_pred.mean())
+    assert 0.0 <= retention(0.80, mean_pred) <= 1.0
+    assert np.isfinite(c3_gap(0.80, mean_pred))
+    assert cmrg(0.80, 0.70) == pytest.approx(0.10)
+
+    r2 = {pair: threshold + 0.05 for pair, threshold in LINKED_PAIRS.items()}
+    r2[("m3", "m6")] = UNLINKED_MAX_R2 - 0.05
+    assert all(cross_modal_pair_checks(r2).values())
+
+    probabilities = np.clip(y_pred, 0.0, 1.0)
+    correct = (rng.random(probabilities.size) < probabilities).astype(float)
+    ece = expected_calibration_error(probabilities, correct, n_bins=5)
+    assert 0.0 <= ece <= 1.0
+
+    criteria = AcceptanceCriteria()
+    assert criteria.c1(0.001, 0.8) is True
+    assert criteria.c2(0.80) is True
+    assert criteria.c3(0.01) is True
