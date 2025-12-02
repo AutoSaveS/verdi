@@ -428,3 +428,45 @@ def test_model_error_is_a_value_error():
     error = ModelError.from_problems(["bad shape", "missing key"], stage="stage2")
     assert error.stage == "stage2"
     assert error.problems == ("bad shape", "missing key")
+
+
+# ---------------------------------------------------------------------------
+# End-to-end model smoke test
+# ---------------------------------------------------------------------------
+
+def test_model_pipeline_from_stage1_to_prompt_is_finite(seeded_torch):
+    torch = seeded_torch
+    batch = 16
+    stage1 = Stage1(d_v=12, d_e=14)
+    v, e = torch.randn(batch, 12), torch.randn(batch, 14)
+    out1 = stage1(v, e)
+    z_base = stage1.z_base(out1["z"], out1["r_hat"], torch.zeros(batch, dtype=torch.long))
+    phi = factor_attribution(out1["z"], z_base)
+    loss1, _ = StageOneLoss()(
+        v, out1["v_hat"], e, out1["e_hat"], out1["mu"], out1["log_var"], out1["z"]
+    )
+
+    stage2 = Stage2({"m1": 12, "m4": 14}, d_v=12, d_e=14)
+    observations = [
+        ("m1", v, torch.rand(batch, 2), torch.rand(batch)),
+        ("m4", e, torch.rand(batch, 2), torch.rand(batch)),
+    ]
+    out2 = stage2(observations)
+    v_hat, e_hat = stage2.sample_state(out2)
+    loss2, _ = StageTwoLoss()(
+        v, out2["v_mu"], out2["v_log_var"], e, out2["e_mu"], out2["e_log_var"]
+    )
+    consistency = CrossStageConsistency()(out1["z"], out1["z"])
+    total = end_to_end_loss(loss1, loss2, consistency)
+    assert torch.isfinite(total)
+    assert torch.isfinite(v_hat).all() and torch.isfinite(e_hat).all()
+
+    typology = fit_typology(phi.detach(), seed=0)
+    context = compile_context(
+        typology, 0, phi.detach(), out1["r_hat"], torch.rand(batch),
+        ["Platanus"] * batch, v, e,
+    )
+    prompt = build_prompt(context, 1)
+    assert "Evidence:" in prompt and "Task:" in prompt
+    cascade = reasoning_cascade(context)
+    assert [record["level"] for record in cascade] == ["1", "2", "3"]
