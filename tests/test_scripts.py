@@ -15,6 +15,9 @@ SCRIPTS = ROOT / "scripts"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# The subprocess runner and the hidden-file probe live in conftest.py so every
+# test module shares one hash-seeded interpreter setup.
+from conftest import hidden_files, run_script  # noqa: E402
 from scripts import _common, build_labels, label_overlap, make_partition  # noqa: E402
 from scripts._common import ScriptError  # noqa: E402
 
