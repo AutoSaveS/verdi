@@ -22,24 +22,6 @@ from scripts import _common, build_labels, label_overlap, make_partition  # noqa
 from scripts._common import ScriptError  # noqa: E402
 
 
-def run_script(name: str, *args, cwd=None) -> subprocess.CompletedProcess:
-    """Run one of the scripts in a fresh interpreter, as a user would."""
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
-    return subprocess.run(
-        [sys.executable, str(SCRIPTS / name), *[str(arg) for arg in args]],
-        cwd=str(cwd or ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-
-
-def hidden_files(directory: Path):
-    return sorted(path.name for path in directory.iterdir() if path.name.startswith("."))
-
-
 # ---------------------------------------------------------------------------
 # scripts._common
 # ---------------------------------------------------------------------------
