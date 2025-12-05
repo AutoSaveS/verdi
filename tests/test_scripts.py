@@ -401,3 +401,27 @@ def test_make_partition_parser_defaults():
     assert args.delta == 100
     assert args.fractions == (0.70, 0.15, 0.15)
     assert args.seed >= 0
+
+
+# ---------------------------------------------------------------------------
+# Shared runner fixture and parser defaults
+# ---------------------------------------------------------------------------
+
+def test_build_labels_parser_defaults_match_the_documented_values():
+    args = build_labels.build_parser().parse_args([])
+    assert args.city == "nyc"
+    assert args.cells == 400
+    assert args.seed == 0
+    assert args.out is None
+    assert args.force is False
+
+
+def test_script_runner_fixture_runs_with_a_pinned_environment(tmp_path, script_runner):
+    out = tmp_path / "melbourne.csv"
+    result = script_runner("build_labels.py", "--city", "melbourne", "--cells", "30",
+                           "--seed", "1", "--out", out)
+    assert result.returncode == 0, result.stderr
+    assert "seed=1" in result.stdout
+    assert "deterministic" in result.stdout
+    assert out.is_file()
+    assert hidden_files(tmp_path) == []
