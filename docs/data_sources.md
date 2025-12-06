@@ -2,7 +2,11 @@
 
 Raw provider data is not distributed with this repository. Download it from
 the providers under their own licences; the tables below list what each
-variable needs.
+variable needs. The machine-readable copies of these tables live in the code:
+`STUDY_AREAS` and `DELTA_M` in `verdi/config.py`, `MODALITIES`,
+`MODALITY_AVAILABILITY`, `V_COLUMNS` and `E_COLUMNS` in
+`verdi/data/schema.py`, and `FIELD_MAP` in `verdi/data/census.py`. When this
+page and the code disagree, the code is authoritative.
 
 ## Study areas
 
@@ -10,6 +14,8 @@ variable needs.
 |---|---|---|---|
 | Centre | 40.71 N, 74.01 W | 48.86 N, 2.35 E | 37.81 S, 144.96 E |
 | Climate (Koppen) | Cfa | Cfb | Cfb |
+| Extent (km) | 46.3 × 53.1 | 54.2 × 49.7 | 50.2 × 53.1 |
+| Area (km²) | 2458 | 2694 | 2666 |
 | Summer window | Jun-Aug | Jun-Aug | Dec-Feb |
 | Projected CRS | EPSG:32618 | EPSG:32631 | EPSG:32755 |
 | Tree census | TreesCount! 2015 | Les Arbres de Paris | Urban Forest Visual |
