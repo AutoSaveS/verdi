@@ -22,7 +22,9 @@ page and the code disagree, the code is authoritative.
 | Census health field | Yes | No | Yes |
 | Modalities retained | 5-6 | 3-4 | 1-2 |
 
-Grid resolution is 100 m by default, ablated over 50-200 m.
+Grid resolution is 100 m by default (`DELTA_M = 100`), ablated over
+`DELTA_ABLATION_M = (50, 75, 100, 150, 200)`. City keys in the code are the
+lower-case names `nyc`, `paris` and `melbourne` (`CITIES`).
 
 ## Sensing modalities
 
@@ -37,7 +39,9 @@ Grid resolution is 100 m by default, ablated over 50-200 m.
 
 Per-city retained modality ranges: NYC 5-6 (six available; `m3` weather stations
 partial at periphery), Paris 3-4 (`m1`, `m4`, `m6` full; `m3` partial `< 50 %`
-coverage), Melbourne 1-2 (`m1`, `m6`).
+coverage), Melbourne 1-2 (`m1`, `m6`). `MODALITY_AVAILABILITY` in
+`verdi/data/schema.py` encodes the city-wide (≥ 50 % grid coverage) flags that
+Stage 2 reads; `MODALITIES` carries the names, resolutions and frequencies.
 
 ## Vegetation variables (V)
 
