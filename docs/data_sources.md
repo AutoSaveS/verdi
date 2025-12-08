@@ -90,15 +90,43 @@ municipal layers.
 
 ## Census field mapping
 
+`verdi.data.census.harmonise(frame, city, circumference_unit="cm",
+geometry_centroids=None)` maps the raw census columns through `FIELD_MAP`:
+
 | Unified field | NYC | Melbourne | Paris |
 |---|---|---|---|
 | Species | `spc_latin` | `Scientific Name` | `GENRE` + `ESPECE` |
-| DBH (cm) | `tree_dbh` x 2.54 | `Diameter Breast Height` | `CIRCONFERENCE` / pi |
-| Health (0-1) | Good / Fair / Poor | ULE > 20 yr / 10-20 yr | not available |
-| Coordinates | `lat`, `lon` | GeoJSON centroid | `geo_point_2d` |
+| DBH (cm) | `tree_dbh` × 2.54 | `Diameter Breast Height` | `CIRCONFERENCE` / π |
+| Health (0-1) | `health`: Good / Fair / Poor | `ULE`: > 20 yr / 10-20 yr | not available (`None`) |
+| Coordinates | `lat`, `lon` | GeoJSON centroid via `geometry_centroids` | `geo_point_2d` |
 
-Pass the unit of the Paris circumference to
-`verdi.data.census.harmonise(circumference_unit=...)`.
+```python
+from verdi.data import harmonise
+
+trees = harmonise(raw, "paris", circumference_unit="cm")
+trees = harmonise(raw_melbourne, "melbourne", geometry_centroids=centroids)
+```
+
+Contract of `harmonise`:
+
+* The result carries the unified columns `species`, `dbh_cm`, `health_grade`,
+  `health`, `lat`, `lon` and `city`.
+* An unknown `city` or a missing source field raises
+  `verdi.errors.DataError` naming the field, before any column is read.
+* Non-numeric, infinite or negative DBH values and coordinates outside their
+  WGS84 ranges raise `DataError`.
+* Melbourne records carry no coordinate columns, so `geometry_centroids` — one
+  row per census record, in the same order — is required for that city and is
+  checked for alignment.
+* `circumference_unit` selects how the Paris circumference is converted by
+  `to_db_cm`; `"cm"` is the default.
+* `completeness(frame)` counts the populated fields of a record and feeds the
+  `< 70 %` exclusion rule (`EXCLUDE_MIN_COMPLETENESS`).
+
+Health grades are harmonised later by `verdi.labels.harmonise_health`, using
+`HEALTH_GRADES` in `verdi/config.py`: NYC Good / Fair / Poor = 1.0 / 0.6 / 0.2;
+Melbourne `>20yr` = 1.0 and `10-20yr` = 0.6. Paris has no health field, so
+`R*_A` is unavailable there. See [labels.md](labels.md).
 
 ## Licensing
 
