@@ -45,6 +45,8 @@ Stage 2 reads; `MODALITIES` carries the names, resolutions and frequencies.
 
 ## Vegetation variables (V)
 
+`V_COLUMNS` in `verdi/data/schema.py`, in this order:
+
 | ID | Name | Source | Derivation |
 |---|---|---|---|
 | v1 | species_diversity | Census | Shannon H' over species |
@@ -61,6 +63,8 @@ Stage 2 reads; `MODALITIES` carries the names, resolutions and frequencies.
 | v12 | lai_mean | Sentinel-2 GEE | biophysical processor |
 
 ## Environmental variables (E)
+
+`E_COLUMNS` in `verdi/data/schema.py`, in this order:
 
 | ID | Name | Source | Derivation |
 |---|---|---|---|
