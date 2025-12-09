@@ -47,22 +47,29 @@ P_i  = 0.4 * health_i + 0.4 * ndvi_percentile_i + 0.2 * dbh_percentile_i
 R*_A = rank(mean P over the cell) / N_s
 ```
 
-* Only species with at least 500 individuals are scored; a tree of a smaller
-  species stays in the frame with `eligible = False`.
-* Multi-species cells are averaged by canopy area.
-* Health grades are harmonised from the census classes: NYC Good / Fair / Poor
-  = 1.0 / 0.6 / 0.2; Melbourne ULE > 20 yr = 1.0 and 10-20 yr = 0.6.
-* `R*_A` shares the within-species NDVI component with `R*_C`, so agreement
-  between the two labels is partly built in; the census health grade is the
-  component that does not come from NDVI.
+`grid_r_a(trees, city, canopy_area_col="canopy_area_m2")`:
 
-Settings, exposed as arguments:
-
-* `N_s` is the number of scored cells, and the rank is ascending with average
-  ties.
-* The percentile scale is `pandas.rank(pct=True)` within species.
+* Only species with at least `R_A_MIN_SPECIES_N = 500` individuals are scored; a
+  tree of a smaller species stays in the frame with `eligible = False`, and
+  cells with no eligible tree return `NaN`.
+* Multi-species cells are averaged by canopy area. When `canopy_area_col` names
+  a column of the frame the cell means are weighted by it and negative or
+  non-numeric areas raise `LabelError`; when the column is absent or `None` the
+  plain mean is used.
+* Health grades are harmonised by `harmonise_health(grades, city)` from
+  `HEALTH_GRADES`: NYC Good / Fair / Poor = 1.0 / 0.6 / 0.2; Melbourne
+  `>20yr` = 1.0 and `10-20yr` = 0.6; Paris has no health field, so `R*_A` is
+  unavailable there.
 * The Melbourne ULE class below 10 years has no grade; such trees raise a
   `KeyError` rather than being silently dropped.
+* `N_s` is the number of scored cells; the rank is ascending with average ties
+  (higher composite condition ranks higher).
+* The percentile scale is `pandas.rank(pct=True)` within species
+  (`within_species_percentile`).
+* `R*_A` shares the within-species NDVI component with `R*_C`, so agreement
+  between the two labels is partly built in; the census health grade is the
+  component that does not come from NDVI. `scripts/label_overlap.py` quantifies
+  that agreement.
 * Tree-level NDVI extraction (point or buffer) and the canopy-area source are
   caller-supplied through `canopy_area_col`.
 
