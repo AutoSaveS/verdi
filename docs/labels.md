@@ -1,7 +1,10 @@
 # Proxy labels
 
 The three labels are operational indicators, not measurements of ecological
-resilience. They are built in `verdi/labels/`.
+resilience. They are built in `verdi/labels/`; the configurable settings and
+their paper defaults are the module-level constants of `verdi/config.py`
+(`R_A_WEIGHTS`, `R_A_MIN_SPECIES_N`, `HEALTH_GRADES`, `R_B_*`, `R_C_*`,
+`PRIMARY_LABEL`).
 
 | Label | What it is | Built from | Availability |
 |---|---|---|---|
@@ -9,8 +12,33 @@ resilience. They are built in `verdi/labels/`.
 | `R*_B` | Short-term NDVI retention around qualifying heat events | ERA5-Land daily maximum temperature, Sentinel-2 pre/post pairs | Where a qualifying event and a cloud-free pair exist |
 | `R*_C` | Relative deviation from a species baseline | Sentinel-2 NDVI | All cells in all three cities; the primary reported target |
 
-`R*_C` is the only label complete across cities and is the primary target.
-Other label combinations are implemented in `verdi/labels/fusion.py`.
+`R*_C` is the only label complete across cities and is the primary target
+(`PRIMARY_LABEL = "R_C"`). Other label combinations are implemented in
+`verdi/labels/fusion.py`.
+
+## The label contract
+
+`verdi/labels/contract.py` fixes the invariants shared by every builder and
+every fusion strategy:
+
+* `LABELS = ("R_A", "R_B", "R_C")` are per-cell numbers in
+  `LABEL_BOUNDS = (0.0, 1.0)`; infinite values are rejected as out of range.
+* `NaN` means "label unavailable for this cell" and is never a value. No fusion
+  imputes it: an unavailable label is dropped from the cell's weighted mean and
+  the remaining weights are renormalised. A cell with no available label
+  returns `NaN`.
+* Every per-cell series is indexed by `grid_id` (`INDEX_NAME`) and holds at
+  most one value per cell.
+* A weight vector names every fused label, names nothing else, holds finite
+  non-negative numbers and has a positive total; `require_unit_sum=True`
+  additionally demands a total of one within `WEIGHT_SUM_TOL = 1e-6`, which is
+  the form Supplementary Table S11 strategy S1 is written in.
+
+Violations raise `verdi.errors.LabelError` (also a `ValueError`) naming the
+label and the offending cells or values. Helpers: `resolve_columns`,
+`validate_labels`, `check_label_range`, `ensure_label_series`,
+`validate_weights` and `normalise_weights` (validates, then rescales to unit
+sum so a fusion is invariant to the scale of the weights).
 
 ## R*_A
 
