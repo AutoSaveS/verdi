@@ -71,7 +71,7 @@ R*_A = rank(mean P over the cell) / N_s
   component that does not come from NDVI. `scripts/label_overlap.py` quantifies
   that agreement.
 * Tree-level NDVI extraction (point or buffer) and the canopy-area source are
-  caller-supplied through `canopy_area_col`.
+  caller-supplied columns of `trees`.
 
 ## R*_B
 
@@ -79,10 +79,14 @@ R*_A = rank(mean P over the cell) / N_s
 R*_B = 1 - |NDVI_post - NDVI_pre| / max(NDVI_pre, 0.2)   clipped to [0, 1]
 ```
 
-* A qualifying heat event is at least three consecutive days above the
-  city-specific 95th percentile of the ERA5-Land record for 2018-2023.
-* Pre/post Sentinel-2 pairs must fall within 14 days and have cloud cover below
-  10 %.
+* A qualifying heat event is at least `R_B_EVENT_MIN_DAYS = 3` consecutive days
+  above the city-specific `R_B_EVENT_PERCENTILE = 95` percentile of the
+  ERA5-Land `T_max` record for `R_B_ERA5_YEARS = (2018, 2023)`
+  (`detect_heat_events`, after `daily_tmax` reduces the hourly series to a
+  calendar-day maximum).
+* Pre/post Sentinel-2 pairs must fall within `R_B_NDVI_WINDOW_DAYS = 14` days of
+  the event (`days_before` / `days_after` in `[0, window]`) and have
+  `cloud_pct` below `R_B_CLOUD_MAX_PCT = 10.0`; `valid_pair` checks both.
 * Cells without a qualifying event or a usable pair are `NaN`.
 
 The absolute value means a greening response also lowers the value.
