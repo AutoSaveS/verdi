@@ -88,14 +88,26 @@ R*_B = 1 - |NDVI_post - NDVI_pre| / max(NDVI_pre, 0.2)   clipped to [0, 1]
   the event (`days_before` / `days_after` in `[0, window]`) and have
   `cloud_pct` below `R_B_CLOUD_MAX_PCT = 10.0`; `valid_pair` checks both.
 * Cells without a qualifying event or a usable pair are `NaN`.
+* The denominator floor is `R_B_NDVI_FLOOR = 0.2` (`retention`); the result is
+  clipped to `R_B_CLIP = (0.0, 1.0)`.
 
 The absolute value means a greening response also lowers the value.
 
-Settings: the temperature variable and the
-hourly-to-daily aggregation (a calendar-day maximum), the base period of the
-percentile (the series passed in), the anchor of the 14-day window (event
-start), whether the cloud threshold is per scene or per pixel (per record), and
-how several events in one cell are combined (`case="mean"` or `"last"`).
+Pairs are `NdviPair` records (`grid_id`, `event_start`, `days_before`,
+`days_after`, `ndvi_pre`, `ndvi_post`, `cloud_pct=0.0`). A blank cell
+identifier or a negative or non-finite cloud percentage raises `LabelError` at
+construction; a pair outside the window or too cloudy is filtered by
+`valid_pair` instead, so a full candidate list can be passed to
+`grid_r_b(pairs, grid_ids=None, case="mean")`.
+
+Settings, exposed as arguments: the temperature variable and the hourly-to-daily
+aggregation (`hours_per_day`, default 24), the base period of the percentile
+(the series passed in), the anchor of the 14-day window (event start), whether
+the cloud threshold is per scene or per pixel (per record), and how several
+events in one cell are combined: `case="mean"` averages the per-event
+retentions, `case="last"` keeps the most recent. `case` is checked before any
+pair is read; when `grid_ids` is supplied, a pair for a cell outside it or a
+repeated cell in `grid_ids` raises `LabelError` instead of being dropped.
 
 ## R*_C
 
