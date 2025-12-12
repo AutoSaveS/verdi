@@ -115,10 +115,61 @@ repeated cell in `grid_ids` raises `LabelError` instead of being dropped.
 R*_C = sigmoid( (NDVI_grid - baseline(species)) / spread(species) )
 ```
 
-The baseline statistic is a parameter, `statistic="median"` or `"mean"`, and
-is recorded with the run. Cells whose species has a single individual or zero
-spread return `NaN`. `apply_minmax=True` adds a min-max rescaling to [0, 1]
-after the sigmoid.
+`grid_r_c(ndvi, species, statistic="median", apply_minmax=False, baselines=None)`:
+
+* `ndvi` and `species` are indexed by grid cell and must align.
+* The baseline statistic is a parameter, `statistic="median"` (default) or
+  `"mean"`, and is recorded with the run through `species_baseline`.
+* `baselines` can be supplied to reuse the fit from another split; by default
+  it is fitted on the values passed in.
+* Cells whose species has a single individual or zero spread return `NaN`; a
+  split with no complete cell returns an all-`NaN` series on the same cells.
+* `apply_minmax=True` adds a min-max rescaling to `[0, 1]` after the sigmoid.
+
+## Fusion
+
+`verdi/labels/fusion.py` implements both sets of strategies: the Supplementary
+Section S4.4 combinations (`STRATEGIES = ("R_C_only", "equal_available",
+"availability_weighted", "multi_head")`) and the fixed weighted fusion S1 of
+Supplementary Table S11. `FUSE_STRATEGIES` is the full set `fuse` accepts,
+i.e. those four plus `"fixed_weights"`.
+
+| Strategy | Function | Extra argument | Behaviour |
+|---|---|---|---|
+| `R_C_only` | — | — | The primary configuration: `R*_C` as it stands |
+| `equal_available` | `combine_equal` | — | Equal-weight mean over the labels the cell has; a cell with none is `NaN` |
+| `availability_weighted` | `combine_availability_weighted` | `quality` | `w_k = 1[available]`, optionally multiplied by a per-label quality score `q_k` in `[0, 1]` (strategy S4) |
+| `fixed_weights` | `combine_fixed_weights` / `weighted_fusion` | `weights` | `R* = sum_k w_k R*_k / sum_k w_k` over the available labels of positive weight |
+| `multi_head` | `combine_learnable_weights` | `alpha` | Softmax over per-(city, species) logits `alpha`, taken after excluding the unavailable labels |
+
+```python
+from verdi.labels.fusion import fuse, FUSE_STRATEGIES
+
+fused = fuse(labels, "availability_weighted", quality=quality_scores)
+fused = fuse(labels, "fixed_weights", weights={"R_A": 0.3, "R_B": 0.3, "R_C": 0.4})
+```
+
+`fuse(labels, strategy="availability_weighted", *, columns=LABELS, weights=None,
+quality=None, alpha=None, require_unit_sum=False, tol=WEIGHT_SUM_TOL)` is the
+single entry point. It rejects an unknown strategy and any argument belonging
+to another strategy (`STRATEGY_ARGUMENTS` maps `fixed_weights` → `weights`,
+`availability_weighted` → `quality`, `multi_head` → `alpha`), so a misspelled
+combination rule fails immediately.
+
+Determinism and alignment rules:
+
+* The summation order is fixed by `columns`, so a result never depends on the
+  iteration order of a `weights` mapping. `{"R_A": 1, "R_B": 1, "R_C": 2}` and
+  `{"R_A": 0.25, "R_B": 0.25, "R_C": 0.5}` fuse to the same label.
+* `quality` and `alpha` must be DataFrames indexed exactly like `labels`; a
+  misaligned or repeated index raises `LabelError` instead of matching a row to
+  the wrong cell.
+* `alpha` may be `NaN` for a label the cell does not have (it is masked out),
+  but a non-finite logit for a label the cell *does* have raises `LabelError`
+  rather than turning the whole cell into `NaN`.
+* `available_matrix(labels, columns)` returns the boolean availability matrix,
+  shape `(0, len(columns))` for an empty frame.
+* An empty frame yields an empty float series on the same index, never a crash.
 
 ## What the labels do not measure
 

@@ -1,8 +1,31 @@
 # Model
 
-`verdi/model/` implements the three stages of Section 2.4 and Supplementary Sections S1 and S8.
-Trained weights and the fine-tuned Stage 3 language model are not included;
-Stage 3 returns the diagnostic prompts.
+`verdi/model/` implements the three stages of Section 2.4 and Supplementary
+Sections S1 and S8. Trained weights and the fine-tuned Stage 3 language model
+are not included; Stage 3 returns the diagnostic prompts. Section defaults live
+in `Stage1Config`, `Stage2Config`, `Stage3Config`, `TrainingConfig` and
+`MetricsConfig` in `verdi/config.py`.
+
+Every stage and loss term validates its inputs before computing and raises
+`verdi.errors.ModelError` (a `ValueError`) naming the `stage`, the `field` and
+the observed shape or value. The shared guards live in
+`verdi/model/contracts.py`:
+
+| Helper | Rejects |
+|---|---|
+| `require_tensor` | Anything that is not a `torch.Tensor` |
+| `require_shape` | Wrong rank or wrong extent on a named dimension |
+| `require_same_shape` | Tensors that must match element-wise but do not |
+| `require_batch` | Empty batches and mismatched batch dimensions |
+| `require_finite` | `NaN` or infinite entries |
+| `require_finite_loss` | A non-finite loss scalar; the error names the term |
+| `require_positive_int` | Non-integers, booleans, zero and negatives |
+| `require_real` | Non-numeric, non-finite or out-of-range scalars |
+| `require_unit_interval` | Values outside `[0, 1]` |
+| `require_integer_tensor` | Floating, boolean or out-of-range index tensors |
+
+`ModelError.from_problems(problems, header=..., stage=...)` aggregates a
+multi-issue validation pass into one error, like `ConfigError` and `DataError`.
 
 ## Stage 1 - Spatial World Model
 
