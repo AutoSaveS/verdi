@@ -29,9 +29,9 @@ multi-issue validation pass into one error, like `ConfigError` and `DataError`.
 
 ## Stage 1 - Spatial World Model
 
-| Element | Setting |
+| Element | Setting (`Stage1Config`) |
 |---|---|
-| Vegetation encoder | `d_V -> 128 -> 128`, LayerNorm, ReLU |
+| Vegetation encoder | `d_V -> 128 -> 128`, LayerNorm, ReLU (`hidden`) |
 | Environment encoder | `d_E -> 128 -> 128` |
 | Cross-attention | bidirectional, 2 layers, 4 heads, `d_model = 128` |
 | Latent | `G_phi: 256 -> 2K`, `K = 6` |
