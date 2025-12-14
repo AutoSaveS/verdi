@@ -33,15 +33,22 @@ multi-issue validation pass into one error, like `ConfigError` and `DataError`.
 |---|---|
 | Vegetation encoder | `d_V -> 128 -> 128`, LayerNorm, ReLU (`hidden`) |
 | Environment encoder | `d_E -> 128 -> 128` |
-| Cross-attention | bidirectional, 2 layers, 4 heads, `d_model = 128` |
-| Latent | `G_phi: 256 -> 2K`, `K = 6` |
-| Factors | thermal, water, wind, soil, competition, residual |
-| Decoder | `K -> 128 -> 256 -> (d_V + d_E)` |
-| Resilience head | `H_psi: K -> 64 -> 32 -> 1`, sigmoid |
+| Cross-attention | bidirectional, `attn_layers = 2`, `attn_heads = 4`, `attn_dim = 128` |
+| Latent | `G_phi: 256 -> 2K`, `latent_dim = K = 6` |
+| Factors | `LATENT_FACTORS`: thermal, water, wind, soil, competition, residual |
+| Decoder | `K -> 128 -> 256 -> (d_V + d_E)` (`decoder_hidden`) |
+| Resilience head | `H_psi: K -> 64 -> 32 -> 1`, sigmoid (`head_hidden`) |
 
 Loss: dual reconstruction + disentanglement (marginal KL, total correlation,
-weak supervision) + resilience prediction, with `beta` annealed 1 to 4 and
-`lambda_TC = 1`, `lambda_a = 0.5`.
+weak supervision) + resilience prediction, with `beta` annealed 1 to 4
+(`beta_start`, `beta_end`) and `lambda_tc = 1`, `lambda_align = 0.5`.
+
+`lambda_resilience` defaults to 1.0. The weak-supervision term uses pairs that
+differ in one factor; `verdi.model.losses.weak_supervision_align` takes them as
+explicit index pairs `(pairs_i, pairs_j)`.
+
+```python
+from verdi.model import Stage1, StageOneLoss
 
 `lambda_r` of the resilience term defaults to 1.0. The weak-supervision term
 uses pairs that differ in one factor; `verdi.model.losses.weak_supervision_align`
