@@ -50,13 +50,17 @@ explicit index pairs `(pairs_i, pairs_j)`.
 ```python
 from verdi.model import Stage1, StageOneLoss
 
-`lambda_r` of the resilience term defaults to 1.0. The weak-supervision term
-uses pairs that differ in one factor; `verdi.model.losses.weak_supervision_align`
-takes them as explicit index pairs.
+model = Stage1(d_v=12, d_e=14)                 # config: Stage1Config()
+mu, log_var = model.encode(v, e)
+z = model.reparameterise(mu, log_var)          # (B, 6)
+out = model(v, e)                              # dict of reconstructions and r_hat
+loss, terms = StageOneLoss()(v, v_hat, e, e_hat, mu, log_var, z,
+                             r_star=r_star, r_hat=r_hat, pairs=(i, j))
+```
 
 ## Stage 2 - Masked Sensor Transformer
 
-| Element | Setting |
+| Element | Setting (`Stage2Config`) |
 |---|---|
 | Token | `W_m(x_n) + e_m + gamma(location) + tau(age)` |
 | Projection | modality-specific linear to `d = 256` |
