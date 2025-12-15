@@ -63,12 +63,12 @@ loss, terms = StageOneLoss()(v, v_hat, e, e_hat, mu, log_var, z,
 | Element | Setting (`Stage2Config`) |
 |---|---|
 | Token | `W_m(x_n) + e_m + gamma(location) + tau(age)` |
-| Projection | modality-specific linear to `d = 256` |
-| Position | Fourier features of the cell coordinates |
-| Staleness | sinusoidal embedding of the observation age |
+| Projection | modality-specific linear to `d = d_model = 256` |
+| Position | Fourier features of the cell coordinates (`fourier_bands = 8`) |
+| Staleness | sinusoidal embedding of the observation age (`staleness_half_life_days = 5.0`) |
 | Sequence | variable length, concatenated without padding |
-| Transformer | 6 layers, 8 heads, FFN 1024, dropout 0.1 |
-| Queries | three learnable tokens `q_V`, `q_E`, `q_R` |
+| Transformer | `layers = 6`, `heads = 8`, `ffn_dim = 1024`, `dropout = 0.1` |
+| Queries | `query_tokens = 3` learnable tokens `q_V`, `q_E`, `q_R` |
 | State heads | Gaussian `V`, `E`; scalar `R` |
 | Masking | `floor(0.4 * N_i)` tokens per episode for MSM pretraining |
 
