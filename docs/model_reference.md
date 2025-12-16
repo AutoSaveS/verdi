@@ -70,16 +70,15 @@ loss, terms = StageOneLoss()(v, v_hat, e, e_hat, mu, log_var, z,
 | Transformer | `layers = 6`, `heads = 8`, `ffn_dim = 1024`, `dropout = 0.1` |
 | Queries | `query_tokens = 3` learnable tokens `q_V`, `q_E`, `q_R` |
 | State heads | Gaussian `V`, `E`; scalar `R` |
-| Masking | `floor(0.4 * N_i)` tokens per episode for MSM pretraining |
+| Masking | `floor(mask_ratio * N_i)` tokens per episode for MSM pretraining (`mask_ratio = 0.4`) |
 
 Fourier band count and staleness half-life are configured in `Stage2Config`.
 Text metadata from a frozen language-model encoder enters as precomputed
 embeddings through `text_embed_dim`.
 
 `use_gaussian_nll` (default on) trains `sigma` with the negative
-log-likelihood of `V_hat ~ N(mu_V, sigma_V)`.
-
-## Stage 3 - diagnostic reasoning
+log-likelihood of `V_hat ~ N(mu_V, sigma_V)`; `sample_state` draws a state from
+the Gaussian heads and `sigma` returns the predicted standard deviations.
 
 * `Phi_i = z_i - z_base(s_i)`, with `z_base` the species mean of units above a
   healthy-baseline threshold.
