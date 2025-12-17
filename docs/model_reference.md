@@ -80,16 +80,16 @@ embeddings through `text_embed_dim`.
 log-likelihood of `V_hat ~ N(mu_V, sigma_V)`; `sample_state` draws a state from
 the Gaussian heads and `sigma` returns the predicted standard deviations.
 
-* `Phi_i = z_i - z_base(s_i)`, with `z_base` the species mean of units above a
-  healthy-baseline threshold.
-* A Gaussian mixture over `Phi_i` for units below the vulnerability threshold,
-  fitted with scikit-learn; the number of components defaults to a BIC search.
-* A three-level prompt cascade: evidence (cluster mean, extent, per-unit
-  attributions, uncertainties), prior reasoning, instruction.
+```python
+from verdi.model import Stage2, StageTwoLoss, make_mask
 
-Both thresholds, the covariance type and the instruction wording are arguments
-with stated defaults. The fine-tuning configuration (LLaMA-3-8B, LoRA rank 16,
-alpha 32, 4-bit GPTQ) is recorded in `Stage3Config`.
+model = Stage2(modality_dims={"m1": 10, "m4": 8, "m6": 6}, d_v=12, d_e=14,
+               text_embed_dim=768)
+out = model([(x_n, xy_n, age_days) for ...])   # one (x_n, xy_n, age_days) per modality
+mask = make_mask(batch=B, n_tokens=N, ratio=0.4, generator=torch.Generator())
+loss, terms = StageTwoLoss()(v, v_mu, v_log_var, e, e_mu, e_log_var,
+                             z_gt=z_gt, z_sens=z_sens, r_star=r_star, r_hat=r_hat)
+```
 
 ## Stage contracts and loss guards
 
