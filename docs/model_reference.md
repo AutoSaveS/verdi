@@ -91,11 +91,39 @@ loss, terms = StageTwoLoss()(v, v_mu, v_log_var, e, e_mu, e_log_var,
                              z_gt=z_gt, z_sens=z_sens, r_star=r_star, r_hat=r_hat)
 ```
 
-## Stage contracts and loss guards
+## Stage 3 - diagnostic reasoning
 
-Each stage validates its inputs before computing and raises
-`verdi.errors.ModelError` (a `ValueError`) naming the `stage`, `field` and
-observed shape or value:
+* `Phi_i = z_i - z_base(s_i)`, with `z_base` the species mean of units above
+  the healthy-baseline threshold (`tau_baseline = 0.5`).
+* A Gaussian mixture over `Phi_i` for units below the vulnerability threshold
+  (`tau_vuln = 0.4`), fitted with scikit-learn; the number of components
+  defaults to a BIC search (`n_clusters = 0`).
+* A three-level prompt cascade (`reasoning_levels = 3`): evidence (cluster
+  mean, extent, per-unit attributions, uncertainties), prior reasoning,
+  instruction. `LEVEL_TASKS` holds the instruction wording for levels 1-3
+  (explanation, synthesis, management suggestion).
+
+```python
+from verdi.model import (factor_attribution, vulnerable_units, fit_typology,
+                         compile_context, build_prompt, reasoning_cascade)
+
+phi = factor_attribution(z, z_base)                  # (N, 6)
+mask = vulnerable_units(r_hat, tau_vuln=0.4)         # boolean (N,)
+typology = fit_typology(phi[mask], Stage3Config())   # BIC-selected mixture
+context = compile_context(typology, phi, ...)        # per-cluster evidence
+prompt = build_prompt(context, level=1)              # one prompt string
+cascade = reasoning_cascade(context, levels=3)       # r1, r2, r3
+```
+
+Both thresholds, the covariance type (`COVARIANCE_TYPES = ("full", "tied",
+"diag", "spherical")`) and the instruction wording are arguments with stated
+defaults. The fine-tuning configuration (LLaMA-3-8B, LoRA rank 16, alpha 32,
+4-bit GPTQ) is recorded in `Stage3Config`.
+
+## Stage contracts
+
+Each stage validates its inputs before computing and raises `ModelError`
+naming the `stage`, `field` and observed shape or value:
 
 * **Stage 1**: `v` and `e` must be 2-D with widths `d_v` and `d_e`, share a
   non-empty batch, and be finite; latent tensors are `(B, 6)` and match
