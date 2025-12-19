@@ -127,22 +127,37 @@ naming the `stage`, `field` and observed shape or value:
 
 * **Stage 1**: `v` and `e` must be 2-D with widths `d_v` and `d_e`, share a
   non-empty batch, and be finite; latent tensors are `(B, 6)` and match
-  `LATENT_FACTORS`; `z_base` checks `r_hat`, `species` and `tau in [0, 1]`.
-* **Stage 2**: every observation `(x_n, xy_n, age_days)` must match the batch
-  size, declared modality width, `(B, 2)` coordinates and `(B,)` ages, with
-  finite values; an episode needs at least one observation; `text_embedding`
-  must match `(B, text_embed_dim)`; `make_mask` checks `ratio in [0, 1]` and
-  positive dimensions; `sample_state` and `sigma` check the Gaussian heads.
+  `LATENT_FACTORS`; the constructor checks the feature widths and the config
+  dimensions (`hidden`, `attn_*`, `decoder_hidden`, `head_hidden`, `latent_dim`
+  > 0, `beta_end >= beta_start`); `z_base` checks `r_hat`, `species` and
+  `tau in [0, 1]`.
+* **Stage 2**: the modality table must be non-empty with positive widths,
+  `query_tokens >= 3` and `d_model` divisible by `heads`; every observation
+  `(x_n, xy_n, age_days)` must match the batch size, declared modality width,
+  `(B, 2)` coordinates and `(B,)` ages, with finite values; an episode needs at
+  least one observation; `text_embedding` must match `(B, text_embed_dim)`;
+  `make_mask` checks `ratio in [0, 1]` and positive dimensions; `sample_state`
+  and `sigma` check the Gaussian heads.
 * **Stage 3**: `phi` is `(N, 6)` and finite; a `Typology` needs strictly
   positive component weights summing to 1, matching means and covariance
-  layouts for `full`, `tied`, `diag` or `spherical`; `compile_context`
-  requires aligned per-unit vectors; prompt `level` is 1-3 and the cascade
-  length lies in `[1, 3]`.
+  layouts for `full`, `tied`, `diag` or `spherical` (expanded by
+  `Typology.component_covariance` and preserved in `ClusterContext`);
+  `compile_context` requires aligned per-unit vectors and matrices; prompt
+  `level` is 1-3 and the cascade length lies in `[1, 3]`.
 
-The loss terms validate shapes, masks and weights before computing. A mask in
-`masked_sensor_loss` must be boolean with the state shape and at least one
-`True` position (`allow_empty=True` opts into a zero); `weak_supervision_align`
-rejects empty or out-of-range index pairs (`allow_empty=True` likewise);
-`r_star`/`r_hat` and `z_gt`/`z_sens` must be supplied in pairs; loss weights
-and `eta` must be finite and non-negative; and every term raises `ModelError`
-if its result is NaN or infinite.
+## Loss guards
+
+The loss terms validate shapes, masks and weights before computing, so a
+violation surfaces as `ModelError` rather than as a silent NaN:
+
+| Term | Guard |
+|---|---|
+| `kl_to_standard_normal`, `total_correlation` | Gaussian factor shapes (`(B, K)`) and finiteness |
+| `weak_supervision_align` | Non-empty pair sets of in-range integer indices; `allow_empty=True` opts into a zero |
+| `masked_sensor_loss` | `mask` boolean with the state shape and at least one `True` position; `allow_empty=True` opts into a zero |
+| `StageOneLoss`, `StageTwoLoss` | `r_star`/`r_hat` and `z_gt`/`z_sens` supplied in pairs; loss weights and `eta` finite and non-negative |
+| `CrossStageConsistency`, `end_to_end_loss` | Positive finite `eta`, non-negative finite stage weights |
+| every term | A NaN or infinite result raises `ModelError` naming the offending term (`require_finite_loss`) |
+
+See [labels.md](labels.md) for the label contract and
+[processing.md](processing.md) for the data guards the stages consume.
