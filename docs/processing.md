@@ -64,19 +64,41 @@ geometry_centroids=None)` returns the unified columns `species`, `dbh_cm`,
 A cell is dropped when any of the following holds (constants in
 `verdi/config.py`):
 
-* water-body fraction above 80 %;
-* no vegetation: zero trees and NDVI below 0.15;
-* data completeness below 70 %;
-* physical outliers: NDVI outside [0, 1], DBH above 200 cm, building height
-  above 300 m.
+| Rule | Constant | Threshold |
+|---|---|---|
+| Water body | `EXCLUDE_WATER_FRACTION` | water fraction > 80 % |
+| No vegetation | `EXCLUDE_NDVI_IF_NO_TREES` | zero trees and NDVI < 0.15 |
+| Completeness | `EXCLUDE_MIN_COMPLETENESS` | data completeness < 70 % |
+| Physical outliers | `OUTLIER_BOUNDS` | NDVI outside `[0, 1]`, DBH above 200 cm, building height above 300 m |
 
 ## Standardisation
 
-Per-city z-scores are fitted and the parameters saved for inference.
-`verdi.data.standardize.fit_transform` fits on the training partition by
-default, so validation and test statistics do not leak into the transform;
-`fit_on="all"` fits on the whole city. Categorical variables use learnable embeddings
-rather than z-scores.
+Per-city z-scores are fitted and the parameters saved for inference
+(`ZScoreParams`, validated by `ZScoreParams.validate`).
+
+```python
+from verdi.data import fit, fit_transform, transform
+
+params = fit(train_frame, columns)             # mean and population std (ddof=0)
+train_z, all_z, params = fit_transform(frame, columns, split=partitions)
+transform(new_frame, params, columns)          # reuse the saved parameters
+```
+
+* `fit_transform(frame, columns, split=None, fit_on="train", allow_nan=False)`
+  fits on the training partition by default, so validation and test statistics
+  do not leak into the transform; `fit_on="all"` (or no split supplied) fits on
+  the whole city.
+* `fit` rejects missing columns, duplicated column names and non-finite values,
+  since they would produce `NaN` parameters. Columns with zero spread keep a
+  standard deviation of 1 so the transform stays finite; the caller can spot
+  them from `std == 1` together with a constant column.
+* `transform` requires valid parameters covering every transformed column and
+  rejects non-finite inputs unless `allow_nan=True`, in which case missing
+  values pass through as `NaN`.
+* An unknown `fit_on` or split label, a `split` of the wrong length, or a
+  training partition with no rows raises `DataError`.
+* Categorical variables (`dominant_spp_embed`, `soil_type_embed`,
+  `land_use_embed`) use learnable embeddings rather than z-scores.
 
 ## Spatial partitioning
 
