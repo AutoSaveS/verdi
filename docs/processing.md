@@ -22,9 +22,47 @@ parameterised only by city boundary, summer window and output CRS.
 Collections: `S2_SR_HARMONIZED`, `LC08/C02/T1_L2`, WorldCover `v100` (2020).
 Cloud threshold below 10 %, pixel-wise median composite.
 
+## Grid
+
+`Grid` holds the origin, the cell size `delta_m` and the integer dimensions
+`n_x`, `n_y`; `grid_from_extent` and `city_grid` build one, `assign_points`
+maps UTM point coordinates onto cells (`cell_id` returns a string array even
+when no cell is selected) and `cell_count_summary` reports cell counts across
+the ablation resolutions `DELTA_ABLATION_M = (50, 75, 100, 150, 200)`.
+
+Guards: extents and spacings must be finite and positive, the origin finite, the
+dimensions positive integers, and point coordinates finite with matching shapes.
+An out-of-bounds cell index or a mismatched coordinate pair raises `DataError`
+before any counting happens.
+
+## Census harmonisation
+
+`verdi.data.census.harmonise(frame, city, circumference_unit="cm",
+geometry_centroids=None)` returns the unified columns `species`, `dbh_cm`,
+`health_grade`, `health`, `lat`, `lon` and `city`, driven by `FIELD_MAP`:
+
+| Unified field | NYC | Melbourne | Paris |
+|---|---|---|---|
+| Species | `spc_latin` | `Scientific Name` | `GENRE` + `ESPECE` |
+| DBH (cm) | `tree_dbh` × 2.54 | `Diameter Breast Height` | `CIRCONFERENCE` / π |
+| Health (0-1) | `health` Good / Fair / Poor | `ULE` > 20 yr / 10-20 yr | not available |
+| Coordinates | `lat`, `lon` | GeoJSON centroid (`geometry_centroids`) | `geo_point_2d` |
+
+* DBH units are converted by `to_db_cm` (`"in"`, `"cm"` or `"circumference"`);
+  pass the unit of the Paris circumference to `circumference_unit`.
+* Melbourne records carry no coordinate columns, so `geometry_centroids` (one
+  row per census record, in order) is required for that city and must be
+  aligned with the frame.
+* `DataError` is raised before any column is read for an unknown city or a
+  missing source field, and for non-numeric, infinite or negative DBH values
+  and coordinates outside their WGS84 ranges.
+* `completeness` counts the populated fields of a record and feeds the
+  completeness exclusion below.
+
 ## Exclusion criteria
 
-A cell is dropped when any of the following holds:
+A cell is dropped when any of the following holds (constants in
+`verdi/config.py`):
 
 * water-body fraction above 80 %;
 * no vegetation: zero trees and NDVI below 0.15;
