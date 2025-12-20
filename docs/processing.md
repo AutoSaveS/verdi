@@ -1,10 +1,14 @@
 # Processing pipeline
 
-`verdi/data/` implements the data-processing steps of Section 2.2 and Supplementary Section S4.5.
+`verdi/data/` implements the data-processing steps of Section 2.2 and
+Supplementary Section S4.5. Every module validates its inputs first and reports
+every problem in one `verdi.errors.DataError` naming the offending column or
+argument (see [README](../README.md#common-errors-and-troubleshooting)).
 
 ## Steps
 
-1. Generate the Delta x Delta grid for the city (`verdi.data.grid.city_grid`).
+1. Generate the Δ × Δ grid for the city (`verdi.data.grid.city_grid`, or
+   `grid_from_extent((width_km, height_km), delta_m=...)` for a custom extent).
 2. Census spatial join producing `v1`-`v4`, `v6`, `v10`.
 3. Raster zonal statistics producing `v5`, `v7`-`v9`, `v11`-`v12`, `e1`,
    `e6`-`e7`.
