@@ -102,13 +102,14 @@ transform(new_frame, params, columns)          # reuse the saved parameters
 
 ## Spatial partitioning
 
-* 5Delta x 5Delta super-blocks are dealt to train / validation / test in
-  70 / 15 / 15 proportions.
+* 5Δ × 5Δ super-blocks (`SUPERBLOCK_CELLS = 5`, `superblock_index`) are dealt
+  to train / validation / test in 70 / 15 / 15 proportions
+  (`SPLIT_FRACTIONS`).
 * Each super-block takes a single split, so the partitions are disjoint and
   cover the domain. The blocks tile the domain contiguously, so the
   separation between partitions is at the block scale: two blocks in
   different partitions share a border, and cells across that border are one
-  Delta apart. No cell-level buffer is applied and none is claimed.
+  Δ apart. No cell-level buffer is applied and none is claimed.
 * A further 10 % **of the training partition** per city is held out for
   cross-city generalisation; it is drawn from the training blocks, so the
   hold-out is never part of the fitted parameters.
