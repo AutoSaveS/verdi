@@ -111,11 +111,30 @@ transform(new_frame, params, columns)          # reuse the saved parameters
   different partitions share a border, and cells across that border are one
   Δ apart. No cell-level buffer is applied and none is claimed.
 * A further 10 % **of the training partition** per city is held out for
-  cross-city generalisation; it is drawn from the training blocks, so the
-  hold-out is never part of the fitted parameters.
+  cross-city generalisation (`CROSS_CITY_HOLDOUT = 0.10`, `cross_city_holdout`);
+  it is drawn from the training blocks, so the hold-out is never part of the
+  fitted parameters. The share must lie in `(0, 0.5]`.
 
-The assignment is deterministic for a given seed; `PARTITION_SEED` in
-`verdi/config.py` fixes it.
+```python
+from verdi.data import make_partition, summarise, validate_partition
+
+result = make_partition(grid, fractions=(0.7, 0.15, 0.15), seed=20260101)
+summarise(result)          # cell counts and fractions per split
+validate_partition(blocks, result.cells, result.holdout, block_of_cell)
+```
+
+* `assign_blocks` rejects fractions that do not sum to one or lie outside
+  `(0, 1)`, and `superblock_index` requires a positive block size; bad calls
+  raise `ConfigError` instead of producing a silently wrong split.
+* `validate_partition(blocks, cells, holdout=None, block_of_cell=None)` raises
+  one `DataError` listing every problem when blocks are assigned more than once
+  or carry an unknown label, when a cell is missing a split or carries more
+  than one, when a cell's split disagrees with its super-block, or when a
+  hold-out cell lies outside the training partition. `make_partition` runs it
+  on every generated split, and `cross_city_holdout` validates the cell labels
+  before drawing anything.
+* The assignment is deterministic for a given grid, seed and set of fractions;
+  `PARTITION_SEED = 20260101` in `verdi/config.py` fixes it.
 
 ## Output table
 
