@@ -138,8 +138,29 @@ validate_partition(blocks, result.cells, result.holdout, block_of_cell)
 
 ## Output table
 
-Per-city Parquet files (CSV when `pyarrow` is absent) with: grid identifiers,
-UTM and WGS84 coordinates, standardised V and E vectors, latent factors, the
-three labels with availability flags, dominant species, tree count, data
-completeness, partition assignment and the cross-city hold-out flag. Column
-names are declared in `verdi/data/schema.py`.
+Per-city Parquet files (CSV when `pyarrow` is absent) with the columns returned
+by `verdi.data.schema.columns()`:
+
+* identifiers and coordinates: `grid_id`, `x_utm`, `y_utm`, `lon`, `lat`, `city`;
+* the standardised vegetation vector `V_COLUMNS` (`v1`-`v12`) and
+  environmental vector `E_COLUMNS` (`e1`-`e14`);
+* the latent factors `LATENT_COLUMNS` (`z_thermal` … `z_residual`, from
+  `LATENT_FACTORS`);
+* the three labels `R_A`, `R_B`, `R_C` with availability flags
+  `R_A_available`, `R_B_available`, `R_C_available`;
+* `dominant_species`, `tree_count_obs`, `completeness`, `partition` and the
+  `cross_city_holdout` flag.
+
+Schema guards:
+
+| Function | Behaviour |
+|---|---|
+| `normalise_columns` | Canonicalises names (whitespace, case, documented aliases such as `id` → `grid_id` and `Longitude` → `lon`); rejects two columns that normalise to the same name |
+| `validate_table(table, *, required=("grid_id",), finite=(), allow_nan=True, unique=("grid_id",))` | Missing required columns, duplicated identifiers, non-numeric or non-finite entries, `NaN` in a `finite=` column when `allow_nan=False`, `lon`/`lat` outside `(-180, 180)` / `(-90, 90)` |
+| `coerce(table)` | Canonical names, every declared column present with the right dtype, availability flags recomputed from the labels, then `validate_table` |
+| `write_table(table, path, prefer_parquet=True, validate=True)` | Validates before writing; falls back to CSV and says so when `pyarrow` is absent |
+| `read_table(path, validate=True)` | Canonicalises names, rejects unsupported extensions instead of guessing at a format, validates |
+
+`scripts/_common.py` wraps `write_table` in an atomic write (temporary file
+next to the destination, renamed into place only on success), so an
+interrupted script never leaves a partial table behind.
