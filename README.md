@@ -60,11 +60,12 @@ flowchart LR
 | `verdi/errors.py` | Shared `VerdiError`, `ConfigError`, `DataError`, `LabelError` and `ModelError` types |
 | `verdi/labels/` | `R*_A`, `R*_B`, `R*_C`, the label contract and the fusion strategies |
 | `verdi/data/` | Census harmonisation, grid construction, exclusion rules, z-scores, spatial partitioning, output schema |
-| `verdi/model/` | Stages 1–3 and their losses |
+| `verdi/model/` | Stages 1–3, their input contracts and their losses |
 | `verdi/eval/` | Prediction, representation and calibration metrics |
 | `scripts/` | Runnable entry points for the labels and the spatial split |
 | `docs/` | Label definitions, data sources, processing rules, model reference |
 | `tests/` | Synthetic-data checks of the formulas, the split and the model shapes |
+| `conftest.py` | Shared deterministic fixtures (grids, censuses, tables, script runner) |
 
 ## Proxy labels
 
