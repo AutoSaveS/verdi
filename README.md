@@ -67,13 +67,10 @@ flowchart LR
 | `tests/` | Synthetic-data checks of the formulas, the split and the model shapes |
 | `conftest.py` | Shared deterministic fixtures (grids, censuses, tables, script runner) |
 
-## Proxy labels
+## Installation
 
-| Label | Meaning | Built from | Availability |
-|---|---|---|---|
-| `R*_A` | Relative cross-environment condition | Census health and within-species NDVI and DBH percentiles | NYC, Melbourne (Paris has no census health field) |
-| `R*_B` | Short-term NDVI retention around qualifying heat events | ERA5-Land daily maximum temperature, Sentinel-2 pre/post pairs | Cells with a qualifying event and a cloud-free pair |
-| `R*_C` | Relative deviation from a species baseline | Sentinel-2 NDVI | All cells in all three cities; the primary reported target |
+VERDI requires Python 3.9 or newer. Everything is installed from
+`requirements.txt`; there is no packaging step and no build extension.
 
 Formulas, thresholds and configurable settings are documented in
 [docs/labels.md](docs/labels.md).
