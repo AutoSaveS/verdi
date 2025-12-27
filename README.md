@@ -92,9 +92,6 @@ configuration can be validated in a minimal environment.
 ## Quick start
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-
 # Build the three labels on a synthetic city and write the output table
 python scripts/build_labels.py --city nyc --cells 400
 
