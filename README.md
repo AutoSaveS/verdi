@@ -72,8 +72,22 @@ flowchart LR
 VERDI requires Python 3.9 or newer. Everything is installed from
 `requirements.txt`; there is no packaging step and no build extension.
 
-Formulas, thresholds and configurable settings are documented in
-[docs/labels.md](docs/labels.md).
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+| Dependency | Used by | Notes |
+|---|---|---|
+| `numpy`, `pandas`, `scipy` | data layer, labels, metrics | required |
+| `scikit-learn` | Stage 3 typology clustering | required |
+| `torch` | `verdi.model`, `verdi.eval.metrics` | required; tests that need it skip when absent |
+| `pytest` | test suite | required |
+| `pyarrow` | Parquet output in `verdi.data.schema` | **optional**; `write_table` falls back to CSV and says so |
+| `matplotlib` | `scripts/label_overlap.py --figure` | **optional**; only needed for the figure |
+
+`verdi.config` and `verdi.errors` import only the standard library, so
+configuration can be validated in a minimal environment.
 
 ## Quick start
 
