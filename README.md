@@ -105,9 +105,10 @@ python scripts/label_overlap.py --cells 4000 --seeds 5
 python -m pytest tests/
 ```
 
-The scripts find the package from the repository root. `build_labels.py`
-simulates the city, so its output exercises the plumbing and the label
-formulas; replace the synthetic inputs with the provider data listed in
+The scripts find the package from the repository root, so they run from any
+directory without `pip install -e .`. `build_labels.py` simulates the city, so
+its output exercises the plumbing and the label formulas; replace the synthetic
+inputs with the provider data listed in
 [docs/data_sources.md](docs/data_sources.md) to build the real tables.
 
 ## Data schemas and validation
