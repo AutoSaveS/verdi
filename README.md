@@ -188,6 +188,14 @@ except DataError as error:
     print(error.field, error.problems)
 ```
 
+`write_table` validates before writing and falls back to CSV when `pyarrow` is
+absent; `read_table` canonicalises names and rejects unsupported extensions
+instead of guessing at a format. `make_partition` runs `validate_partition` on
+every split it returns, and `cross_city_holdout` checks the cell labels before
+drawing anything. Column names are declared once in `verdi/data/schema.py`
+(`V_COLUMNS`, `E_COLUMNS`, `LATENT_COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`);
+the processing rules are in [docs/processing.md](docs/processing.md).
+
 ## Configuration
 
 Every parameter lives in `verdi/config.py`. The module-level constants are the
