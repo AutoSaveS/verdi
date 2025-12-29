@@ -111,6 +111,55 @@ its output exercises the plumbing and the label formulas; replace the synthetic
 inputs with the provider data listed in
 [docs/data_sources.md](docs/data_sources.md) to build the real tables.
 
+## Command-line scripts
+
+| Script | What it does | Options |
+|---|---|---|
+| `scripts/build_labels.py` | Simulates a census and a heat-event sample, computes `R_A`, `R_B`, `R_C` and `R_fused`, writes the schema-ordered table | `--city {nyc,paris,melbourne}` (default `nyc`), `--cells N >= 1` (default `400`), `--seed >= 0` (default `0`), `--out PATH` (`.csv`, `.parquet` or `.tsv`, default `data/example_<city>.csv`), `--force` |
+| `scripts/make_partition.py` | Builds the city grid, assigns 5Δ × 5Δ super-blocks to train/validation/test, draws the cross-city hold-out and prints the per-split summary | `--city`, `--delta M >= 1` (default `100`), `--seed >= 0` (default `20260101`), `--fractions TRAIN,VAL,TEST` (default `0.7,0.15,0.15`, must sum to 1), `--out PATH` (`.csv`), `--force` |
+| `scripts/label_overlap.py` | Measures the Spearman agreement between `R*_A`, `R*_C`, census health and `R*_B` over simulated cities, sweeping the health/condition link | `--cells N` (default `4000`, `>= 200` so one species clears the 500-tree `R*_A` threshold), `--seeds N` (default `5`), `--seed >= 0`, `--out PATH` (`.csv`), `--figure PATH` (`.pdf` or `.png`, needs `matplotlib`) |
+
+Shared conventions, implemented in `scripts/_common.py`:
+
+* **Validated arguments.** Bad integers, fractions, suffixes, directories and
+  NUL bytes are rejected before any data is built.
+* **Atomic outputs.** Every table is written to a hidden temporary file next to
+  the destination and renamed into place only on success, so an interrupted
+  run never leaves a half-written file behind. An existing `--out` is only
+  replaced when `--force` is passed; `label_overlap.py` also refuses an `--out`
+  and `--figure` that name the same file.
+* **Determinism.** The same `--city`, `--cells` and `--seed` reproduce the same
+  table byte for byte.
+* **Exit codes.** `0` on success, `1` on a rejected argument, failed validation
+  or failed write (with an `error:` line on stderr), `2` on a malformed command
+  line (`argparse`).
+
+## Proxy labels
+
+| Label | Meaning | Built from | Availability |
+|---|---|---|---|
+| `R*_A` | Relative cross-environment condition | Census health and within-species NDVI and DBH percentiles | NYC, Melbourne (Paris has no census health field) |
+| `R*_B` | Short-term NDVI retention around qualifying heat events | ERA5-Land daily maximum temperature, Sentinel-2 pre/post pairs | Cells with a qualifying event and a cloud-free pair |
+| `R*_C` | Relative deviation from a species baseline | Sentinel-2 NDVI | All cells in all three cities; the primary reported target |
+
+```python
+from verdi.labels import grid_r_a, grid_r_b, grid_r_c, combine_availability_weighted
+
+r_a = grid_r_a(trees, "nyc", canopy_area_col="canopy_area_m2")
+r_b = grid_r_b(pairs, grid_ids)                       # pairs are NdviPair records
+r_c = grid_r_c(cell_ndvi, cell_species)               # statistic="median" by default
+
+fused = combine_availability_weighted(labels_frame)   # equal weight over what exists
+```
+
+The label contract lives in `verdi/labels/contract.py`: every label is a per-cell
+number in `[0, 1]` on one `grid_id` index, `NaN` means "unavailable" and is
+never imputed (it is dropped from a cell's weighted mean and the remaining
+weights are renormalised), and a cell carries at most one row. Violations raise
+`LabelError` naming the label and the offending cells. Formulas, thresholds,
+the fusion strategies and the configurable settings are documented in
+[docs/labels.md](docs/labels.md).
+
 ## Data schemas and validation
 
 `verdi/data/` validates its inputs before computing anything and reports every
