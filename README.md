@@ -266,7 +266,57 @@ be boolean with the state shape and at least one valid position
 (`allow_empty=True` permits an empty mask or pair set), pair indices must be
 in range, supervised targets must arrive in pairs, loss weights must be finite
 and non-negative, and a non-finite loss raises `ModelError` instead of
-returning NaN. See [docs/model_reference.md](docs/model_reference.md).
+returning NaN. The shared guards live in `verdi/model/contracts.py`
+(`require_tensor`, `require_shape`, `require_same_shape`, `require_batch`,
+`require_finite`, `require_finite_loss`, `require_positive_int`,
+`require_real`, `require_unit_interval`, `require_integer_tensor`). See
+[docs/model_reference.md](docs/model_reference.md).
+
+## Common errors and troubleshooting
+
+Every error carries structured attributes, so a failure points at the fix:
+
+| Error | Raised by | Attributes | Typical cause and fix |
+|---|---|---|---|
+| `ConfigError` | `verdi.config` | `field`, `value`, `problems` | Unknown `city`, split fractions that do not sum to 1, an out-of-range model section value, an unknown key in `Config.from_mapping` or a JSON config. Fix the named field; `problems` lists all issues from one pass. |
+| `DataError` | `verdi.data` | `field`, `value`, `problems` | Missing required column, duplicated `grid_id`, non-numeric or infinite entry, `lon`/`lat` outside WGS84, an unknown census city, non-positive standard deviation, overlapping partition. Run `coerce`/`validate_table` on the frame first. |
+| `LabelError` | `verdi.labels` | `label`, `value`, `problems` | Label value outside `[0, 1]`, a repeated cell, missing/unknown/negative/all-zero fusion weights, a quality or `alpha` frame indexed differently from `labels`. Align both frames on `grid_id`; supply one weight per fused label. |
+| `ModelError` | `verdi.model` | `stage`, `field`, `value`, `problems` | Wrong rank or width, mismatched batch, empty batch, NaN/inf input, an all-False mask, out-of-range pair indices, a non-positive loss weight or a non-finite loss. Check the reported shape against the stage table. |
+| `KeyError` | `verdi.labels.r_a` | — | A Melbourne ULE class below 10 years has no harmonised health grade; such trees are reported instead of silently dropped. |
+| `ScriptError` | `scripts/*` | — | Bad `--out` suffix, a directory instead of a file, an existing output without `--force`, or `--figure` without `matplotlib`. Printed as `error: …` with exit status 1. |
+| `SystemExit(2)` | `argparse` | — | Malformed command line: unknown option, non-integer `--cells`, or `--fractions` that do not sum to 1. |
+
+All of `ConfigError`, `DataError`, `LabelError` and `ModelError` derive from
+`VerdiError` (and the last two also from `ValueError`), so one `except
+VerdiError` catches any rejected input. `from_problems` on each class
+aggregates a multi-issue validation pass into a single error.
+
+## Testing
+
+```bash
+python -m pytest tests/                    # the whole suite
+python -m pytest tests/test_config.py      # one module
+python -m pytest tests/ -m "not model"     # skip the PyTorch-dependent checks
+python -m pytest tests/ -q --tb=short      # compact report
+```
+
+| Module | Covers |
+|---|---|
+| `tests/test_config.py` | Defaults, immutability, split ratios, seeds, paths, every model/training/metric section, aggregated errors, loading helpers, error hierarchy (stdlib only) |
+| `tests/test_data.py` | Grid guards, schema normalisation/validation/coercion, CSV round-trip, z-score parameter guards, partition overlap detection, census harmonisation errors |
+| `tests/test_labels.py` | `R*_A`, `R*_B`, `R*_C` formulas, thresholds and the `LabelError` contract |
+| `tests/test_model.py` | Stage shape/batch/NaN contracts, mask dimensions, pair indices, typology weights, loss-weight and finite-loss guards (needs `torch`) |
+| `tests/test_metrics.py` | Degenerate-target semantics, bootstrap and calibration guards, cross-modal thresholds, DCI and alignment indicators (needs `torch`) |
+| `tests/test_scripts.py` | Argument validation, determinism, exit codes and atomic writes for the three scripts |
+| `tests/test_pipeline.py` | End-to-end smoke tests across config, data, labels, model and metrics |
+
+Fixtures come from `conftest.py`: a shared seed (`0`) for every random input, a
+locally seeded `rng`, synthetic `tree_census`, `summer_tmax`, `label_table`,
+`schema_table`, `tiny_grid` and `study_grid` objects, a `script_runner` that
+runs each script in a fresh hash-seeded interpreter, and `torch_module` /
+`seeded_torch` fixtures that **skip** rather than fail when PyTorch is not
+installed. Tests that need PyTorch are marked `model`; end-to-end smoke tests
+are marked `integration`.
 
 ## Data
 
