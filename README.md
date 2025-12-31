@@ -325,9 +325,9 @@ Les Arbres de Paris, Melbourne Urban Forest Visual), imagery and derived
 products are obtained from their original providers under their own licences:
 Sentinel-2 and Landsat are open (Copernicus, USGS public domain), ERA5-Land and
 SMAP are free with attribution, SoilGrids and ESA WorldCover are CC-BY, OSM data
-is ODbL, and GHSL is open. Per-variable sources, resolutions and derivations are
-in [docs/data_sources.md](docs/data_sources.md); the processing rules, exclusion
-criteria and partition scheme are in
+is ODbL, and GHSL is open. Per-variable sources, resolutions, derivations and
+the census field mapping are in [docs/data_sources.md](docs/data_sources.md);
+the processing rules, exclusion criteria and partition scheme are in
 [docs/processing.md](docs/processing.md).
 
 ## License
