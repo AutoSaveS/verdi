@@ -30,7 +30,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from .errors import ConfigError
+from .errors import ConfigError, VerdiConfigError
 
 __all__ = [
     "CITIES",
@@ -70,6 +70,7 @@ __all__ = [
     "Stage2Config",
     "Stage3Config",
     "TrainingConfig",
+    "VerdiConfigError",
     "describe_config",
     "load_config",
     "validate_bool",
