@@ -1341,16 +1341,39 @@ def _missing_required(
 
 def load_config(
     path: Optional[Union[str, os.PathLike]] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    env_prefix: str = "VERDI_",
+    required: Iterable[str] = (),
     **overrides: object,
 ) -> Config:
-    """Build a validated :class:`Config` from an optional JSON file and overrides.
+    """Build a validated :class:`Config` from a JSON file, environment and overrides.
 
-    ``path`` may be omitted, in which case the paper defaults are used. The
-    file must hold a JSON object using the field names of :class:`Config`
-    (lists become tuples). Keys in ``overrides`` take precedence over the
-    file; a nested mapping override is merged into the corresponding section
-    instead of replacing it. Any problem — unreadable file, malformed JSON,
-    unknown key, out-of-range value — raises :class:`verdi.errors.ConfigError`.
+    Sources are applied in order, each taking precedence over the previous one:
+
+    1. the paper defaults of :class:`Config`;
+    2. ``path``, when given: a JSON object using the field names of
+       :class:`Config` (lists become tuples; a UTF-8 byte-order mark is
+       accepted);
+    3. ``env``, when given: a mapping such as ``os.environ``. Every key that
+       starts with ``env_prefix`` names a field, e.g. ``VERDI_CITY=paris`` or
+       ``VERDI_TRAINING__BATCH_SIZE=128``, where a double underscore separates
+       a section from its field. Values are decoded as JSON when they parse as
+       JSON and kept as plain text otherwise. The environment is only read
+       when ``env`` is passed, so a run stays reproducible unless a caller
+       opts in;
+    4. ``overrides`` keyword arguments, e.g. ``load_config(path,
+       training={"lr": 1e-3})``. A nested mapping override is merged into the
+       corresponding section instead of replacing it.
+
+    ``required`` lists fields that must be set by one of the sources above,
+    either as ``"city"`` or as ``"training.batch_size"``; a missing entry
+    raises :class:`verdi.errors.ConfigError` naming every absent field.
+
+    Any problem — an unreadable or non-UTF-8 file, malformed JSON, an unknown
+    key or environment variable, a missing required field, an out-of-range
+    value — raises :class:`verdi.errors.ConfigError`, also exported as
+    :class:`verdi.errors.VerdiConfigError`.
     """
     data: Dict[str, object] = {}
     if path is not None:
