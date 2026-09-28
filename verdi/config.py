@@ -948,6 +948,47 @@ class Config:
         return json.dumps(self.to_dict(), indent=indent, sort_keys=True)
 
     @classmethod
+    def from_json(cls, text: Union[str, bytes, bytearray]) -> "Config":
+        """Build a validated configuration from a JSON object string.
+
+        ``text`` may be a ``str`` or UTF-8 encoded bytes (an optional
+        byte-order mark is ignored). The document must be a JSON object using
+        the field names of :class:`Config`, as accepted by
+        :meth:`from_mapping`; malformed JSON, a non-object document or an
+        unknown key raises :class:`verdi.errors.ConfigError`.
+        """
+        if isinstance(text, (bytes, bytearray)):
+            try:
+                document = text.decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise ConfigError(
+                    f"configuration JSON is not valid UTF-8: {exc}",
+                    field="config",
+                ) from exc
+        elif isinstance(text, str):
+            document = text
+        else:
+            raise ConfigError(
+                f"configuration JSON must be a string, got {_type_name(text)}",
+                field="config",
+                value=text,
+            )
+        try:
+            loaded = json.loads(document)
+        except json.JSONDecodeError as exc:
+            raise ConfigError(
+                f"configuration is not valid JSON: {exc}",
+                field="config",
+            ) from exc
+        if not isinstance(loaded, Mapping):
+            raise ConfigError(
+                f"configuration JSON must contain an object, got "
+                f"{_type_name(loaded)}",
+                field="config",
+            )
+        return cls.from_mapping(loaded)
+
+    @classmethod
     def defaults(cls) -> "Config":
         """Return a fresh copy of the paper-default configuration."""
         return cls()
@@ -1161,6 +1202,141 @@ def _build_section(klass: type, values: object, *, prefix: str) -> object:
         for key, value in values.items()
     }
     return klass(**kwargs)
+
+
+def _parse_env_value(raw: object, *, name: str) -> object:
+    """Decode one environment value: JSON when it parses, plain text otherwise."""
+    if not isinstance(raw, str):
+        raise ConfigError(
+            f"environment value for {name} must be a string, got "
+            f"{_type_name(raw)}",
+            field=name,
+            value=raw,
+        )
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+
+
+def _collect_env_overrides(env: object, *, prefix: str) -> Dict[str, object]:
+    """Collect ``prefix``-tagged environment variables into a config mapping.
+
+    ``VERDI_CITY=paris`` sets the top-level ``city`` field and
+    ``VERDI_TRAINING__BATCH_SIZE=128`` sets ``training.batch_size``; the double
+    underscore separates a section from its field. Values are decoded as JSON
+    when they parse as JSON (numbers, booleans, lists, objects) and kept as
+    plain text otherwise, so ``VERDI_CITY=paris`` and
+    ``VERDI_STAGE2__USE_GAUSSIAN_NLL=false`` both behave as expected. A
+    variable that does not name a field raises :class:`ConfigError`.
+    """
+    if not isinstance(env, Mapping):
+        raise ConfigError(
+            f"env must be a mapping of variable names to values, got "
+            f"{_type_name(env)}",
+            field="env",
+            value=env,
+        )
+    hint = (
+        f"must name a field, e.g. {prefix}CITY or "
+        f"{prefix}TRAINING__BATCH_SIZE"
+    )
+    collected: Dict[str, object] = {}
+    for raw_key in sorted(env, key=str):
+        if not isinstance(raw_key, str) or not raw_key.startswith(prefix):
+            continue
+        suffix = raw_key[len(prefix):]
+        parts = suffix.lower().split("__")
+        if not suffix or len(parts) > 2 or any(not part for part in parts):
+            raise ConfigError(
+                f"environment variable {raw_key!r} {hint}",
+                field="env",
+                value=raw_key,
+            )
+        value = _parse_env_value(env[raw_key], name=raw_key)
+        if len(parts) == 1:
+            if isinstance(collected.get(parts[0]), dict):
+                raise ConfigError(
+                    f"environment variable {raw_key!r} conflicts with a nested "
+                    f"setting of {parts[0]!r}",
+                    field="env",
+                    value=raw_key,
+                )
+            collected[parts[0]] = value
+            continue
+        section, field_name = parts
+        nested = collected.setdefault(section, {})
+        if not isinstance(nested, dict):
+            raise ConfigError(
+                f"environment variable {raw_key!r} conflicts with "
+                f"{prefix}{section.upper()}",
+                field="env",
+                value=raw_key,
+            )
+        nested[field_name] = value
+    return collected
+
+
+def _merge_overrides(
+    target: Dict[str, object], updates: Mapping[str, object]
+) -> None:
+    """Merge ``updates`` into ``target``, combining nested section mappings."""
+    for key, value in updates.items():
+        current = target.get(key)
+        if isinstance(current, Mapping) and isinstance(value, Mapping):
+            target[key] = {**current, **value}
+        else:
+            target[key] = value
+
+
+def _normalise_required(required: object) -> Tuple[str, ...]:
+    """Return ``required`` as a tuple of field names, or raise ConfigError."""
+    if isinstance(required, (str, bytes)) or not isinstance(required, Iterable):
+        raise ConfigError(
+            "required must be a sequence of field names such as "
+            f"('city', 'training.batch_size'), got {required!r}",
+            field="required",
+            value=required,
+        )
+    names: List[str] = []
+    for name in required:
+        if not isinstance(name, str) or not name.strip():
+            raise ConfigError(
+                f"required field names must be non-empty strings, got {name!r}",
+                field="required",
+                value=name,
+            )
+        _, dot, field_name = name.partition(".")
+        if dot and (not field_name or "." in field_name):
+            raise ConfigError(
+                f"required field {name!r} must be 'field' or 'section.field'",
+                field="required",
+                value=name,
+            )
+        names.append(name)
+    return tuple(dict.fromkeys(names))
+
+
+_NOT_SET = object()
+
+
+def _missing_required(
+    required: Iterable[str], provided: Mapping[str, object]
+) -> List[str]:
+    """Return the ``required`` names that ``provided`` does not set."""
+    missing: List[str] = []
+    for name in required:
+        section, dot, field_name = name.partition(".")
+        if not dot:
+            if name not in provided:
+                missing.append(name)
+            continue
+        value = provided.get(section, _NOT_SET)
+        if value is _NOT_SET:
+            missing.append(name)
+        elif isinstance(value, Mapping) and field_name not in value:
+            missing.append(name)
+    return missing
 
 
 def load_config(
