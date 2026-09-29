@@ -1375,17 +1375,33 @@ def load_config(
     value — raises :class:`verdi.errors.ConfigError`, also exported as
     :class:`verdi.errors.VerdiConfigError`.
     """
+    if not isinstance(env_prefix, str) or not env_prefix.strip():
+        raise ConfigError(
+            f"env_prefix must be a non-empty string, got {env_prefix!r}",
+            field="env_prefix",
+            value=env_prefix,
+        )
+    required_names = _normalise_required(required)
     data: Dict[str, object] = {}
     if path is not None:
         location = validate_path(path, name="path")
         data = _read_json_mapping(location)
-    for key, value in overrides.items():
-        current = data.get(key)
-        if isinstance(current, Mapping) and isinstance(value, Mapping):
-            data[key] = {**current, **value}
-        else:
-            data[key] = value
-    return Config.from_mapping(data)
+    if env is not None:
+        _merge_overrides(data, _collect_env_overrides(env, prefix=env_prefix))
+    _merge_overrides(data, overrides)
+    config = Config.from_mapping(data)
+    missing = _missing_required(required_names, data)
+    if missing:
+        raise ConfigError.from_problems(
+            [
+                f"{name} is required but was not set by the file, "
+                "environment or overrides"
+                for name in missing
+            ],
+            header="missing required configuration field(s)",
+            field=missing[0] if len(missing) == 1 else None,
+        )
+    return config
 
 
 def _read_json_mapping(location: str) -> Dict[str, object]:
