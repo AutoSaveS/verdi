@@ -30,6 +30,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+from . import validation as _validation
 from .errors import ConfigError, VerdiConfigError
 
 __all__ = [
