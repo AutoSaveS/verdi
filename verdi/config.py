@@ -1406,7 +1406,7 @@ def load_config(
 
 def _read_json_mapping(location: str) -> Dict[str, object]:
     try:
-        with open(location, "r", encoding="utf-8") as handle:
+        with open(location, "r", encoding="utf-8-sig") as handle:
             loaded = json.load(handle)
     except FileNotFoundError:
         raise ConfigError(
@@ -1414,6 +1414,12 @@ def _read_json_mapping(location: str) -> Dict[str, object]:
             field="path",
             value=location,
         ) from None
+    except UnicodeDecodeError as exc:
+        raise ConfigError(
+            f"configuration file {location!r} is not valid UTF-8: {exc}",
+            field="path",
+            value=location,
+        ) from exc
     except OSError as exc:
         raise ConfigError(
             f"cannot read configuration file {location!r}: {exc}",
