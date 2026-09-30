@@ -81,7 +81,8 @@ def format_problems(
         bad_problems = ValueError(
             "from_problems requires an iterable of problem strings, "
             f"got {type(problems).__name__}"
-        ) from None
+        )
+        raise bad_problems from None
     if not items:
         raise ValueError("from_problems requires at least one problem")
     listing = "\n".join(f"  - {item}" for item in items)
