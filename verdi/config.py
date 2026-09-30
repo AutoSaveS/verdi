@@ -172,7 +172,7 @@ LATENT_FACTORS = ("thermal", "water", "wind", "soil", "competition", "residual")
 COVARIANCE_TYPES = ("full", "tied", "diag", "spherical")
 
 # --------------------------------------------------------------------------
-# Validators
+# Validators (shared implementations live in verdi.validation)
 # --------------------------------------------------------------------------
 
 
