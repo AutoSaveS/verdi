@@ -66,7 +66,7 @@ def format_problems(
     text into single characters; an empty iterable is rejected because an
     error without a problem has nothing to report. Both raise
     :class:`ValueError`, which signals a programming mistake rather than bad
-    user input.
+    user input. ``header`` itself must be a non-empty string.
     """
     if isinstance(problems, (str, bytes)):
         raise ValueError(
