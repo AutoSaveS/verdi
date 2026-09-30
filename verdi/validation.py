@@ -241,3 +241,108 @@ def validate_int(
             **extra,
         )
     return value
+
+
+def validate_real(
+    value: object,
+    *,
+    name: str,
+    minimum: Optional[float] = None,
+    maximum: Optional[float] = None,
+    min_inclusive: bool = True,
+    max_inclusive: bool = True,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> float:
+    """Return ``value`` as a finite ``float`` inside the requested interval."""
+    if not _is_number(value):
+        raise_error(
+            error,
+            f"{name} must be a real number, got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+    number = float(value)  # type: ignore[arg-type]
+    if not math.isfinite(number):
+        raise_error(
+            error,
+            f"{name} must be a finite number, got {value!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    too_low = minimum is not None and (
+        number < minimum if min_inclusive else number <= minimum
+    )
+    too_high = maximum is not None and (
+        number > maximum if max_inclusive else number >= maximum
+    )
+    if too_low or too_high:
+        interval = interval_text(
+            minimum,
+            maximum,
+            min_inclusive=min_inclusive,
+            max_inclusive=max_inclusive,
+        )
+        raise_error(
+            error,
+            f"{name} must lie in {interval}, got {number:g}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return number
+
+
+def validate_fraction(
+    value: object,
+    *,
+    name: str,
+    lower: float = 0.0,
+    upper: float = 1.0,
+    lower_inclusive: bool = False,
+    upper_inclusive: bool = False,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> float:
+    """Return ``value`` if it is a proportion inside ``(lower, upper)``."""
+    return validate_real(
+        value,
+        name=name,
+        minimum=lower,
+        maximum=upper,
+        min_inclusive=lower_inclusive,
+        max_inclusive=upper_inclusive,
+        error=error,
+        **extra,
+    )
+
+
+def validate_nonempty_str(
+    value: object,
+    *,
+    name: str,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> str:
+    """Return ``value`` if it is a string carrying at least one character."""
+    if not isinstance(value, str):
+        raise_error(
+            error,
+            f"{name} must be a string, got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+    if not value.strip():
+        raise_error(
+            error,
+            f"{name} must not be empty, got {value!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return value
+
+
