@@ -42,10 +42,12 @@ from typing import Dict, Iterable, Mapping, Optional, Sequence, Tuple, Type
 __all__ = [
     "ConfigError",
     "DataError",
+    "ERROR_CLASSES",
     "ERROR_CODES",
     "LabelError",
     "MetricError",
     "ModelError",
+    "VerdiConfigError",
     "VerdiError",
     "format_problems",
 ]
