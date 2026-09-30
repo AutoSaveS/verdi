@@ -471,3 +471,119 @@ def validate_sequence(
             **extra,
         )
     return items
+
+
+def validate_int_tuple(
+    value: object,
+    *,
+    name: str,
+    length: Optional[int] = None,
+    minimum: Optional[int] = None,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> Tuple[int, ...]:
+    """Return ``value`` as a tuple of integers, optionally of fixed length."""
+    items = validate_sequence(
+        value, name=name, kind="integers", length=length, error=error, **extra
+    )
+    return tuple(
+        validate_int(
+            item, name=f"{name}[{index}]", minimum=minimum, error=error, **extra
+        )
+        for index, item in enumerate(items)
+    )
+
+
+def validate_real_tuple(
+    value: object,
+    *,
+    name: str,
+    length: Optional[int] = None,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> Tuple[float, ...]:
+    """Return ``value`` as a tuple of finite reals, optionally of fixed length."""
+    items = validate_sequence(
+        value, name=name, kind="numbers", length=length, error=error, **extra
+    )
+    return tuple(
+        validate_real(item, name=f"{name}[{index}]", error=error, **extra)
+        for index, item in enumerate(items)
+    )
+
+
+def validate_split_fractions(
+    fractions: object,
+    *,
+    name: str = "split_fractions",
+    expected_len: int = 3,
+    tol: float = 1e-6,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> Tuple[float, ...]:
+    """Return the train/validation/test fractions if they are a valid split."""
+    if isinstance(fractions, (str, bytes, Mapping)) or not isinstance(
+        fractions, Iterable
+    ):
+        raise_error(
+            error,
+            f"{name} must be a sequence of {expected_len} fractions, "
+            f"got {fractions!r}",
+            field=name,
+            value=fractions,
+            **extra,
+        )
+    parts = tuple(fractions)
+    if len(parts) != expected_len:
+        raise_error(
+            error,
+            f"{name} must have {expected_len} entries (train, validation, test), "
+            f"got {len(parts)}: {parts!r}",
+            field=name,
+            value=fractions,
+            **extra,
+        )
+    values = tuple(
+        validate_fraction(part, name=f"{name}[{index}]", error=error, **extra)
+        for index, part in enumerate(parts)
+    )
+    total = math.fsum(values)
+    # Rounding guard so that e.g. (0.7, 0.15, 0.15) is accepted.
+    if abs(total - 1.0) > tol:
+        listed = ", ".join(f"{value:g}" for value in values)
+        raise_error(
+            error,
+            f"{name} must sum to 1.0, got {total:g} from ({listed})",
+            field=name,
+            value=values,
+            **extra,
+        )
+    return values
+
+
+def require_key(
+    mapping: Mapping[object, object],
+    key: object,
+    *,
+    name: str,
+    error: ErrorFactory = ConfigError,
+    options: Optional[Iterable[object]] = None,
+    **extra: object,
+) -> object:
+    """Return ``mapping[key]`` or raise an error naming the missing key.
+
+    ``options``, when supplied, is listed in the message so the caller knows
+    which keys are accepted; the mapping's own keys are listed otherwise.
+    """
+    if key in mapping:
+        return mapping[key]
+    available = tuple(mapping) if options is None else tuple(options)
+    listed = ", ".join(repr(option) for option in available)
+    hint = f" (available: {listed})" if listed else ""
+    raise_error(
+        error,
+        f"{name} {key!r} is missing{hint}",
+        field=name,
+        value=key,
+        **extra,
+    )
