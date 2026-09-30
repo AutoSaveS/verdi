@@ -346,3 +346,128 @@ def validate_nonempty_str(
     return value
 
 
+def validate_choice(
+    value: object,
+    *,
+    name: str,
+    choices: Iterable[str],
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> str:
+    """Return ``value`` if it is one of ``choices``."""
+    options = tuple(choices)
+    if not isinstance(value, str) or value not in options:
+        listed = ", ".join(repr(option) for option in options)
+        raise_error(
+            error,
+            f"{name} must be one of {listed}, got {value!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return value
+
+
+def validate_path(
+    value: object,
+    *,
+    name: str,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> str:
+    """Return ``value`` as a non-empty filesystem path string.
+
+    The check is deliberately free of filesystem access: it accepts ``str``
+    and ``os.PathLike`` objects, and rejects empty strings, whitespace-only
+    values and paths containing NUL bytes.
+    """
+    try:
+        text = os.fspath(value)  # type: ignore[arg-type]
+    except TypeError:
+        path_error = raise_error(
+            error,
+            f"{name} must be a filesystem path (str or os.PathLike), "
+            f"got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+        raise path_error from None
+    if isinstance(text, bytes):
+        text = os.fsdecode(text)
+    if not text.strip():
+        raise_error(
+            error,
+            f"{name} must be a non-empty path, got {value!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    if "\x00" in text:
+        raise_error(
+            error,
+            f"{name} must not contain NUL characters, got {value!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return text
+
+
+def validate_seed(
+    value: object,
+    *,
+    name: str = "seed",
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> int:
+    """Return ``value`` if it is a non-negative integer seed."""
+    return validate_int(
+        value, name=name, minimum=0, maximum=2 ** 63 - 1, error=error, **extra
+    )
+
+
+def validate_device(
+    value: object,
+    *,
+    name: str = "device",
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> str:
+    """Return ``value`` if it names a supported torch device string."""
+    text = validate_nonempty_str(value, name=name, error=error, **extra)
+    if not re.fullmatch(r"(cpu|cuda(:\d+)?|mps)", text):
+        raise_error(
+            error,
+            f"{name} must be 'cpu', 'cuda', 'cuda:<index>' or 'mps', got {text!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return text
+
+
+def validate_sequence(
+    value: object,
+    *,
+    name: str,
+    kind: str,
+    length: Optional[int],
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> Tuple[object, ...]:
+    """Return ``value`` as a tuple of ``length`` entries, or raise ``error``."""
+    items = tuple(
+        require_iterable(
+            value, name=name, kind=f"sequence of {kind}", error=error, **extra
+        )
+    )
+    if length is not None and len(items) != length:
+        raise_error(
+            error,
+            f"{name} must contain {length} {kind}, got {len(items)}: {items!r}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return items
