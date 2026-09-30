@@ -67,4 +67,5 @@ __all__ = [
     "ModelError",
     "VerdiConfigError",
     "VerdiError",
+    "error_for_code",
 ]

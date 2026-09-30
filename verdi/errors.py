@@ -16,7 +16,12 @@ Every class carries a stable machine-readable :attr:`VerdiError.code`, and
 :data:`ERROR_CODES` maps each code back to its class. The codes are part of
 the public API: they do not change when a message is reworded, which makes
 them safe to match in logs, scripts and downstream guards. Use
-:meth:`VerdiError.to_dict` to obtain a JSON-friendly record of a failure.
+:meth:`VerdiError.to_dict` to obtain a JSON-friendly record of a failure, and
+:func:`error_for_code` to map a recorded code back to its class.
+
+``VerdiConfigError`` is the public, package-prefixed name of
+:class:`ConfigError`; the two names refer to the same class, so either can be
+used in ``except`` clauses and ``pytest.raises`` guards.
 
 ================  =========================
 Class             Code
