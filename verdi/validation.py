@@ -112,3 +112,132 @@ def interval_text(
     return f"{low}{left}, {right}{high}"
 
 
+def require_type(
+    value: object,
+    expected: Union[Type[T], Tuple[Type[T], ...]],
+    *,
+    name: str,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> T:
+    """Return ``value`` if it is an instance of ``expected``."""
+    if not isinstance(value, expected):
+        if isinstance(expected, tuple):
+            options = ", ".join(item.__name__ for item in expected)
+        else:
+            options = expected.__name__
+        raise_error(
+            error,
+            f"{name} must be a {options}, got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return value  # type: ignore[return-value]
+
+
+def require_mapping(
+    value: object,
+    *,
+    name: str,
+    string_keys: bool = False,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> Mapping[object, object]:
+    """Return ``value`` if it is a mapping, optionally with string keys."""
+    if not isinstance(value, Mapping):
+        raise_error(
+            error,
+            f"{name} must be a mapping, got {_type_name(value)}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    if string_keys:
+        bad = [key for key in value if not isinstance(key, str)]
+        if bad:
+            raise_error(
+                error,
+                f"{name} keys must be strings, got {bad[0]!r} "
+                f"({_type_name(bad[0])})",
+                field=name,
+                value=value,
+                **extra,
+            )
+    return value
+
+
+def require_iterable(
+    value: object,
+    *,
+    name: str,
+    kind: str = "sequence",
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> Iterable[object]:
+    """Return ``value`` as an iterable, rejecting scalars, text and mappings."""
+    if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Iterable):
+        raise_error(
+            error,
+            f"{name} must be a {kind}, got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return value
+
+
+def validate_bool(
+    value: object,
+    *,
+    name: str,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> bool:
+    """Return ``value`` if it is a boolean, else raise ``error``."""
+    if not isinstance(value, bool):
+        raise_error(
+            error,
+            f"{name} must be True or False, got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return value
+
+
+def validate_int(
+    value: object,
+    *,
+    name: str,
+    minimum: Optional[int] = None,
+    maximum: Optional[int] = None,
+    error: ErrorFactory = ConfigError,
+    **extra: object,
+) -> int:
+    """Return ``value`` as an ``int`` inside inclusive optional bounds."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise_error(
+            error,
+            f"{name} must be an integer, got {value!r} ({_type_name(value)})",
+            field=name,
+            value=value,
+            **extra,
+        )
+    if minimum is not None and value < minimum:
+        raise_error(
+            error,
+            f"{name} must be an integer >= {minimum}, got {value}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    if maximum is not None and value > maximum:
+        raise_error(
+            error,
+            f"{name} must be an integer <= {maximum}, got {value}",
+            field=name,
+            value=value,
+            **extra,
+        )
+    return value
