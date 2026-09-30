@@ -3,9 +3,12 @@
 ``labels`` and ``data`` implement the operational definitions and processing
 rules of Sections 2.2-2.3 and Supplementary Section S4; ``model`` implements
 the architecture of Sections 2.4-2.5 and Supplementary Sections S1 and S8.
-``config`` holds the typed, validated settings of a run and its schema, and
-``errors`` the exception types every module raises, each with a stable
-machine-readable code.
+``config`` holds the typed, validated settings of a run — loaded through
+:func:`load_config`, which merges a JSON file, environment variables and
+keyword overrides — and its schema, and ``errors`` the exception types every
+module raises, each with a stable machine-readable code. ``ConfigError`` is
+also exported under its package-prefixed name ``VerdiConfigError``, and
+:func:`error_for_code` maps a recorded code back to its class.
 """
 
 from .config import (
@@ -31,6 +34,7 @@ from .errors import (
     LabelError,
     MetricError,
     ModelError,
+    VerdiConfigError,
     VerdiError,
 )
 
