@@ -78,7 +78,7 @@ def format_problems(
     try:
         items = tuple(str(problem) for problem in problems)
     except TypeError:
-        raise ValueError(
+        bad_problems = ValueError(
             "from_problems requires an iterable of problem strings, "
             f"got {type(problems).__name__}"
         ) from None
