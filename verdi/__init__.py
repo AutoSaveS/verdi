@@ -36,6 +36,7 @@ from .errors import (
     ModelError,
     VerdiConfigError,
     VerdiError,
+    error_for_code,
 )
 
 __version__ = "0.1.0"
@@ -64,5 +65,6 @@ __all__ = [
     "LabelError",
     "MetricError",
     "ModelError",
+    "VerdiConfigError",
     "VerdiError",
 ]
