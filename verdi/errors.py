@@ -68,6 +68,8 @@ def format_problems(
     :class:`ValueError`, which signals a programming mistake rather than bad
     user input. ``header`` itself must be a non-empty string.
     """
+    if not isinstance(header, str) or not header.strip():
+        raise ValueError("format_problems requires a non-empty header string")
     if isinstance(problems, (str, bytes)):
         raise ValueError(
             "from_problems requires an iterable of problem strings, "
