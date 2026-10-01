@@ -502,3 +502,20 @@ ERROR_CLASSES: Tuple[Type[VerdiError], ...] = (
 ERROR_CODES: Dict[str, Type[VerdiError]] = {
     cls.code: cls for cls in ERROR_CLASSES
 }
+
+
+def error_for_code(code: str) -> Type[VerdiError]:
+    """Return the error class registered for ``code``.
+
+    ``code`` is matched against the stable :attr:`VerdiError.code` values
+    listed in :data:`ERROR_CODES`. An unknown or non-string code raises
+    :class:`KeyError` whose message lists every known code, so a guard built
+    from a corrupted log entry fails with an actionable message.
+    """
+    try:
+        return ERROR_CODES[code]
+    except (KeyError, TypeError):
+        known = ", ".join(sorted(ERROR_CODES))
+        raise KeyError(
+            f"unknown VERDI error code {code!r}; known codes: {known}"
+        ) from None
