@@ -481,6 +481,23 @@ class ConfigError(VerdiError):
         return cls(message, field=field, problems=items)
 
 
+#: Public, package-prefixed name of :class:`ConfigError`.
+#:
+#: The two names are the same class, so ``except VerdiConfigError`` and
+#: ``except ConfigError`` behave identically; the alias exists for callers
+#: that prefer every error name under the ``Verdi*`` prefix.
+VerdiConfigError = ConfigError
+
+#: Every concrete error class, in hierarchy order.
+ERROR_CLASSES: Tuple[Type[VerdiError], ...] = (
+    VerdiError,
+    ConfigError,
+    DataError,
+    LabelError,
+    ModelError,
+    MetricError,
+)
+
 #: Map of every stable error code to the class that raises it.
 ERROR_CODES: Dict[str, Type[VerdiError]] = {
     cls.code: cls
