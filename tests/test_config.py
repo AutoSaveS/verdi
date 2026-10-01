@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import verdi
+import verdi.errors as verdi_errors
 from verdi.config import (
     CITIES,
     CONFIG,
