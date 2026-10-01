@@ -500,6 +500,5 @@ ERROR_CLASSES: Tuple[Type[VerdiError], ...] = (
 
 #: Map of every stable error code to the class that raises it.
 ERROR_CODES: Dict[str, Type[VerdiError]] = {
-    cls.code: cls
-    for cls in (VerdiError, ConfigError, DataError, LabelError, ModelError, MetricError)
+    cls.code: cls for cls in ERROR_CLASSES
 }
