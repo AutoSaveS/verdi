@@ -1068,8 +1068,9 @@ def validate_config(config: Config) -> Config:
 
     :class:`Config` already validates on construction; this entry point exists
     for callers that receive a configuration object from elsewhere and want an
-    explicit check. Every problem found is reported in one
-    :class:`verdi.errors.ConfigError`.
+    explicit check. The nested sections are re-validated too, so a section
+    mutated after construction is still caught. Every problem found is
+    reported in one :class:`verdi.errors.ConfigError`.
     """
     if not isinstance(config, Config):
         raise ConfigError(
