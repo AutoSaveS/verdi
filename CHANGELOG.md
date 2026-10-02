@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Unified, typed configuration loading in `verdi/config.py` and public error
+  exports:
+  - `load_config()` accepts opt-in environment overrides via `env=` (for
+    example `VERDI_CITY=paris` or `VERDI_TRAINING__BATCH_SIZE=64`, with
+    `env_prefix` configurable) and enforces a `required=` list of `"field"` /
+    `"section.field"` names. Sources apply in the order paper defaults → JSON
+    file → environment → keyword overrides, merging nested section mappings at
+    every step; malformed environment variables raise `ConfigError`.
+  - `Config.from_json()` parses a JSON string or UTF-8 bytes (optional BOM).
+    JSON config files are decoded as `utf-8-sig`, and non-UTF-8 or unreadable
+    files raise `ConfigError` naming the path instead of leaking a raw
+    `UnicodeDecodeError` or `OSError`.
+  - `ConfigError` is exported as `VerdiConfigError` (the same class) from
+    `verdi.errors`, `verdi.config` and the package root; `verdi.errors` adds
+    `ERROR_CLASSES` and `error_for_code()` to map a recorded error code back
+    to its class.
+  - `tests/test_config.py` covers environment precedence and malformed
+    variables, required-field enforcement, `Config.from_json()` round trips,
+    BOM / non-UTF-8 / directory handling and the new error exports.
+
 ### Changed
 
 - Documented the release workflow across the README and `docs/`:
