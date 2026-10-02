@@ -20,10 +20,18 @@ from .config import (
     Stage2Config,
     Stage3Config,
     TrainingConfig,
+    describe_config,
     load_config,
     validate_config,
 )
-from .errors import ConfigError, ModelError, VerdiError
+from .errors import (
+    ERROR_CODES,
+    ConfigError,
+    DataError,
+    LabelError,
+    ModelError,
+    VerdiError,
+)
 
 __version__ = "0.1.0"
 
