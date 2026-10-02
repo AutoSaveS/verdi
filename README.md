@@ -225,6 +225,13 @@ Config.from_json(config.to_json()) == config   # True
 # A JSON file plus keyword overrides; nested overrides are merged per section
 config = load_config("run.json", training={"batch_size": 128})
 
+# Optional environment overrides (opt-in via env=) and required fields
+config = load_config(
+    "run.json",
+    env={"VERDI_CITY": "paris", "VERDI_TRAINING__BATCH_SIZE": "64"},
+    required=("city", "training.lr"),
+)
+
 # Invalid settings raise one ConfigError listing every problem found
 try:
     Config(city="boston", split_fractions=(0.5, 0.5, 0.5))
