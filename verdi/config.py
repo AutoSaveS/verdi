@@ -527,12 +527,21 @@ def _validate_head_divisibility(
 
 
 def _validate_section(value: object, klass: type, *, name: str) -> object:
+    """Return ``value`` if it is a valid ``klass`` instance.
+
+    The section's own checks are re-run, so a section that was mutated after
+    construction (for example through ``object.__setattr__``) is rejected by
+    :func:`validate_config` instead of slipping through on its type alone.
+    """
     if not isinstance(value, klass):
         raise ConfigError(
             f"{name} must be a {klass.__name__}, got {_type_name(value)}",
             field=name,
             value=value,
         )
+    checks = _SECTION_CHECKS.get(name)
+    if checks is not None:
+        _apply_checks(value, checks, header=klass.__name__)
     return value
 
 
