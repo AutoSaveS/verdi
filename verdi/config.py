@@ -10,6 +10,13 @@ when the object is built, so a malformed setting fails here with a message
 naming the field, the value and the acceptable range, rather than surfacing
 later in the data or model code. Rejected values raise
 :class:`verdi.errors.ConfigError`.
+
+:data:`CONFIG_SCHEMA` and :data:`SECTION_SCHEMAS` describe every field (type,
+default, accepted range and meaning) as immutable :class:`FieldSpec` records,
+and :func:`describe_config` returns the same information as JSON-ready plain
+data. The schema is verified against the dataclasses at import time, so the
+documented defaults cannot drift from the code; the dataclasses remain the
+single source of truth for validation.
 """
 
 from __future__ import annotations
@@ -24,6 +31,61 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .errors import ConfigError
+
+__all__ = [
+    "CITIES",
+    "CONFIG",
+    "CONFIG_SCHEMA",
+    "COVARIANCE_TYPES",
+    "DELTA_ABLATION_M",
+    "DELTA_M",
+    "EXCLUDE_MIN_COMPLETENESS",
+    "EXCLUDE_NDVI_IF_NO_TREES",
+    "EXCLUDE_WATER_FRACTION",
+    "HEALTH_GRADES",
+    "LATENT_FACTORS",
+    "OUTLIER_BOUNDS",
+    "PRIMARY_LABEL",
+    "R_A_MIN_SPECIES_N",
+    "R_A_WEIGHTS",
+    "R_B_CLIP",
+    "R_B_CLOUD_MAX_PCT",
+    "R_B_ERA5_YEARS",
+    "R_B_EVENT_MIN_DAYS",
+    "R_B_EVENT_PERCENTILE",
+    "R_B_NDVI_FLOOR",
+    "R_B_NDVI_WINDOW_DAYS",
+    "R_C_APPLY_MINMAX",
+    "R_C_BASELINE_STATISTIC",
+    "SECTION_SCHEMAS",
+    "SPLIT_FRACTIONS",
+    "STUDY_AREAS",
+    "SUPERBLOCK_CELLS",
+    "CROSS_CITY_HOLDOUT",
+    "PARTITION_SEED",
+    "Config",
+    "FieldSpec",
+    "MetricsConfig",
+    "Stage1Config",
+    "Stage2Config",
+    "Stage3Config",
+    "TrainingConfig",
+    "describe_config",
+    "load_config",
+    "validate_bool",
+    "validate_choice",
+    "validate_config",
+    "validate_device",
+    "validate_fraction",
+    "validate_int",
+    "validate_int_tuple",
+    "validate_nonempty_str",
+    "validate_path",
+    "validate_real",
+    "validate_real_tuple",
+    "validate_seed",
+    "validate_split_fractions",
+]
 
 # --------------------------------------------------------------------------
 # Proxy labels (Section 2.3; Supplementary Section S4.3)
