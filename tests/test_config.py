@@ -721,3 +721,182 @@ def test_from_mapping_rejects_non_string_keys():
 def test_validate_fraction_rejects_non_finite_non_numeric_and_out_of_range_values(value):
     with pytest.raises(ConfigError, match="p"):
         validate_fraction(value, name="p")
+
+
+# --------------------------------------------------------------------------
+# Public error names, unified loading: environment, required fields, JSON text
+# --------------------------------------------------------------------------
+
+
+def test_verdi_config_error_is_the_public_name_of_config_error():
+    assert VerdiConfigError is ConfigError
+    assert verdi.VerdiConfigError is ConfigError
+    assert verdi.error_for_code is error_for_code
+    assert "VerdiConfigError" in verdi.__all__
+    assert "VerdiConfigError" in verdi_errors.__all__
+    assert "error_for_code" in verdi_errors.__all__
+    assert "ERROR_CLASSES" in verdi_errors.__all__
+    assert ConfigError in ERROR_CLASSES
+    assert all(issubclass(cls, VerdiError) for cls in ERROR_CLASSES)
+    assert ERROR_CODES["VERDI_CONFIG_ERROR"] is ConfigError
+    assert error_for_code("VERDI_CONFIG_ERROR") is ConfigError
+    assert error_for_code("VERDI_DATA_ERROR") is DataError
+
+    error = ConfigError("bad setting", field="delta_m", value=-1)
+    assert isinstance(error, VerdiConfigError)
+    record = error.to_dict()
+    assert record["code"] == "VERDI_CONFIG_ERROR"
+    assert record["type"] == "ConfigError"
+    assert error_for_code(record["code"]) is type(error)
+
+    with pytest.raises(KeyError, match="unknown VERDI error code"):
+        error_for_code("VERDI_UNKNOWN")
+    with pytest.raises(KeyError, match="known codes"):
+        error_for_code(None)
+
+
+def test_config_from_json_round_trips_and_rejects_malformed_documents():
+    config = Config(city="paris", training=TrainingConfig(batch_size=64))
+    assert Config.from_json(config.to_json()) == config
+    assert Config.from_json(config.to_json().encode("utf-8")) == config
+    assert (
+        Config.from_json(b"\xef\xbb\xbf" + config.to_json().encode("utf-8")) == config
+    )
+    with pytest.raises(ConfigError, match="not valid JSON"):
+        Config.from_json("{oops")
+    with pytest.raises(ConfigError, match="must contain an object"):
+        Config.from_json("[1, 2]")
+    with pytest.raises(ConfigError, match="must be a string"):
+        Config.from_json(42)
+    with pytest.raises(ConfigError, match="not valid UTF-8"):
+        Config.from_json(b"\xff\xfe\x00")
+    with pytest.raises(ConfigError, match="unknown configuration key"):
+        Config.from_json('{"colour": "red"}')
+    with pytest.raises(ConfigError, match="delta_m"):
+        Config.from_json('{"delta_m": -5}')
+
+
+def test_load_config_reads_environment_values():
+    config = load_config(
+        env={
+            "VERDI_CITY": "melbourne",
+            "VERDI_DATA_DIR": "raw/inputs",
+            "VERDI_SPLIT_FRACTIONS": "[0.6, 0.2, 0.2]",
+            "VERDI_TRAINING__BATCH_SIZE": "64",
+            "VERDI_STAGE2__USE_GAUSSIAN_NLL": "false",
+            "UNRELATED": "ignored",
+        }
+    )
+    assert config.city == "melbourne"
+    assert config.data_dir == "raw/inputs"
+    assert config.split_fractions == pytest.approx((0.6, 0.2, 0.2))
+    assert config.training.batch_size == 64
+    assert isinstance(config.training.batch_size, int)
+    assert config.stage2.use_gaussian_nll is False
+    # The environment is opt-in: omitting it keeps the run deterministic.
+    assert load_config() == CONFIG
+
+
+def test_load_config_applies_file_then_environment_then_overrides(tmp_path):
+    path = tmp_path / "run.json"
+    path.write_text(
+        json.dumps(
+            {
+                "city": "nyc",
+                "training": {"batch_size": 128, "lr": 1e-3},
+                "metrics": {"ece_bins": 12},
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = load_config(
+        path,
+        env={"VERDI_CITY": "paris", "VERDI_TRAINING__BATCH_SIZE": "64"},
+        training={"lr": 5e-4},
+    )
+    assert config.city == "paris"  # environment beats the file
+    assert config.training.batch_size == 64
+    assert config.training.lr == pytest.approx(5e-4)  # overrides beat both
+    assert config.metrics.ece_bins == 12  # untouched keys survive the merge
+
+
+def test_load_config_env_prefix_and_malformed_variables():
+    assert load_config(env={"MYAPP_CITY": "paris"}, env_prefix="MYAPP_").city == "paris"
+    cases = [
+        ({"VERDI_": "x"}, "must name a field"),
+        ({"VERDI_TRAINING__BATCH_SIZE__EXTRA": "1"}, "must name a field"),
+        ({"VERDI_TRAINING": "5", "VERDI_TRAINING__LR": "0.001"}, "conflicts"),
+        ({"VERDI_MYSTERY": "1"}, "unknown configuration key"),
+        ({"VERDI_TRAINING__BATCH_SIZE": "many"}, "batch_size"),
+        ({"VERDI_CITY": 5}, "must be a string"),
+    ]
+    for env, match in cases:
+        with pytest.raises(ConfigError, match=match):
+            load_config(env=env)
+    with pytest.raises(ConfigError, match="env must be a mapping"):
+        load_config(env=["VERDI_CITY=nyc"])
+    with pytest.raises(ConfigError, match="env_prefix"):
+        load_config(env={"VERDI_CITY": "nyc"}, env_prefix="  ")
+
+
+def test_load_config_enforces_required_fields(tmp_path):
+    path = tmp_path / "run.json"
+    path.write_text(
+        json.dumps({"city": "paris", "training": {"batch_size": 32}}),
+        encoding="utf-8",
+    )
+    config = load_config(path, required=("city", "training.batch_size"))
+    assert config.city == "paris"
+    assert config.training.batch_size == 32
+
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(path, required=("output_dir", "training.lr"))
+    error = excinfo.value
+    assert error.field is None
+    assert error.problems == (
+        "output_dir is required but was not set by the file, environment or overrides",
+        "training.lr is required but was not set by the file, environment or overrides",
+    )
+    assert str(error).startswith("missing required configuration field(s):")
+
+    env_config = load_config(
+        path, env={"VERDI_OUTPUT_DIR": "out"}, required=("output_dir",)
+    )
+    assert env_config.output_dir == "out"
+    assert load_config(city="nyc", required=("city",)).city == "nyc"
+    assert load_config(path, required=("training",)).training.batch_size == 32
+
+    with pytest.raises(ConfigError) as single:
+        load_config(path, required=("metrics.ece_bins",))
+    assert single.value.field == "metrics.ece_bins"
+    assert "metrics.ece_bins" in str(single.value)
+
+
+def test_load_config_rejects_malformed_required_arguments():
+    for bad in ("city", b"city", 5, None):
+        with pytest.raises(ConfigError, match="required must be a sequence"):
+            load_config(required=bad)
+    with pytest.raises(ConfigError, match="non-empty strings"):
+        load_config(required=[""])
+    with pytest.raises(ConfigError, match="must be 'field' or 'section.field'"):
+        load_config(required=("training.lr.extra",))
+
+
+def test_load_config_accepts_a_utf8_bom_and_rejects_non_utf8_files(tmp_path):
+    bom_path = tmp_path / "bom.json"
+    bom_path.write_bytes(
+        b"\xef\xbb\xbf" + json.dumps({"city": "paris"}).encode("utf-8")
+    )
+    assert load_config(bom_path).city == "paris"
+
+    binary_path = tmp_path / "binary.json"
+    binary_path.write_bytes(b"\xff\xfe\x00\x00")
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(binary_path)
+    assert "not valid UTF-8" in str(excinfo.value)
+    assert excinfo.value.field == "path"
+
+
+def test_load_config_rejects_a_directory_in_place_of_a_file(tmp_path):
+    with pytest.raises(ConfigError, match="cannot read configuration file"):
+        load_config(tmp_path)
