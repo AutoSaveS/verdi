@@ -937,6 +937,20 @@ class Config:
         """Plain-dict view of the settings, ready to be logged as JSON."""
         return dataclasses.asdict(self)
 
+    def to_json(self, *, indent: int = 2) -> str:
+        """Serialise the settings to a JSON object string.
+
+        The result round-trips through :meth:`from_mapping` (via
+        ``json.loads``), so it can be written next to a run's outputs and
+        reloaded with :func:`load_config`.
+        """
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=True)
+
+    @classmethod
+    def defaults(cls) -> "Config":
+        """Return a fresh copy of the paper-default configuration."""
+        return cls()
+
     # -- derivation --------------------------------------------------------
 
     def replace(self, **changes: object) -> "Config":
@@ -967,6 +981,14 @@ class Config:
                 f"got {_type_name(data)}",
                 field="config",
                 value=data,
+            )
+        bad_keys = [key for key in data if not isinstance(key, str)]
+        if bad_keys:
+            raise ConfigError(
+                f"configuration keys must be strings, got {bad_keys[0]!r} "
+                f"({_type_name(bad_keys[0])})",
+                field="config",
+                value=bad_keys[0],
             )
         sections = _SECTION_TYPES
         scalars = _SCALAR_FIELDS
