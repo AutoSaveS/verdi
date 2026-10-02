@@ -11,7 +11,10 @@ machine-readable code.
 from .config import (
     CITIES,
     CONFIG,
+    CONFIG_SCHEMA,
+    SECTION_SCHEMAS,
     Config,
+    FieldSpec,
     MetricsConfig,
     Stage1Config,
     Stage2Config,
