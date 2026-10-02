@@ -879,6 +879,17 @@ _METRICS_CHECKS: Dict[str, Callable[[MetricsConfig], Any]] = {
     ),
 }
 
+#: Checks of each section, keyed by its field name on :class:`Config`. They are
+#: re-run by :func:`validate_config` so a section mutated after construction
+#: is still caught.
+_SECTION_CHECKS: Dict[str, Mapping[str, Callable[[Any], Any]]] = {
+    "stage1": _STAGE1_CHECKS,
+    "stage2": _STAGE2_CHECKS,
+    "stage3": _STAGE3_CHECKS,
+    "training": _TRAINING_CHECKS,
+    "metrics": _METRICS_CHECKS,
+}
+
 
 # --------------------------------------------------------------------------
 # Run configuration
@@ -900,8 +911,9 @@ class Config:
     data_dir: str = "data"
     #: Directory the processed tables and checkpoints are written to.
     output_dir: str = "outputs"
-    #: Grid cell size in metres.
-    delta_m: float = DELTA_M
+    #: Grid cell size in metres. Typed as ``float`` so fractional metre sizes
+    #: survive ``Config.from_mapping`` coercion.
+    delta_m: float = float(DELTA_M)
     #: Train / validation / test fractions of the super-blocks.
     split_fractions: Tuple[float, float, float] = SPLIT_FRACTIONS
     #: Share of the training partition held out for cross-city evaluation.
