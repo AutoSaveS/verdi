@@ -40,7 +40,17 @@ from verdi.config import (
     validate_seed,
     validate_split_fractions,
 )
-from verdi.errors import ConfigError, DataError, LabelError, ModelError, VerdiError
+from verdi.errors import (
+    ERROR_CLASSES,
+    ERROR_CODES,
+    ConfigError,
+    DataError,
+    LabelError,
+    ModelError,
+    VerdiConfigError,
+    VerdiError,
+    error_for_code,
+)
 
 
 # --------------------------------------------------------------------------
