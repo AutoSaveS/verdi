@@ -220,6 +220,7 @@ from verdi import Config, ConfigError, load_config
 config = Config(city="paris", split_fractions=(0.6, 0.2, 0.2))
 config.training.device          # 'cpu'
 config.to_dict()                # JSON-ready record of the settings
+Config.from_json(config.to_json()) == config   # True
 
 # A JSON file plus keyword overrides; nested overrides are merged per section
 config = load_config("run.json", training={"batch_size": 128})
