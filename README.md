@@ -235,7 +235,7 @@ config = load_config(
 # Invalid settings raise one ConfigError listing every problem found
 try:
     Config(city="boston", split_fractions=(0.5, 0.5, 0.5))
-except ConfigError as exc:
+except ConfigError as exc:          # also exported as VerdiConfigError
     print(exc.field, exc.problems)   # 'city', all problems in one pass
 ```
 
