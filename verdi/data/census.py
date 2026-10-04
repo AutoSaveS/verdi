@@ -24,7 +24,7 @@ non-negative, and the assembled coordinates must lie inside the WGS84 ranges
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
