@@ -217,6 +217,13 @@ def normalise_columns(frame: pd.DataFrame) -> pd.DataFrame:
 
 def _as_float(series: pd.Series, column: str) -> pd.Series:
     """Coerce ``series`` to float, raising :class:`DataError` on bad entries."""
+    boolean = series.map(lambda value: isinstance(value, (bool, np.bool_)))
+    if boolean.any():
+        raise DataError(
+            f"column {column!r} contains non-numeric values",
+            field=column,
+            value=["boolean"],
+        )
     cleaned = series.astype(object).where(series.notna(), np.nan)
     converted = pd.to_numeric(cleaned, errors="coerce").astype(float)
     bad = series.notna() & converted.isna()
