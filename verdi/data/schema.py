@@ -538,7 +538,14 @@ def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
             import pyarrow  # noqa: F401
         except ImportError:
             csv_path = path.rsplit(".", 1)[0] + ".csv"
-            table.to_csv(csv_path, index=False)
+            try:
+                table.to_csv(csv_path, index=False)
+            except (OSError, ValueError) as error:
+                raise DataError(
+                    f"failed to write table to {csv_path!r}: {error}",
+                    field="path",
+                    value=csv_path,
+                ) from error
             return csv_path
         table.to_parquet(path, index=False)
         return path
