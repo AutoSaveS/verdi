@@ -320,7 +320,7 @@ Every error carries structured attributes, so a failure points at the fix:
 
 | Error | Raised by | Attributes | Typical cause and fix |
 |---|---|---|---|
-| `ConfigError` | `verdi.config` | `field`, `value`, `problems` | Unknown `city`, split fractions that do not sum to 1, an out-of-range model section value, an unknown key in `Config.from_mapping` or a JSON config. Fix the named field; `problems` lists all issues from one pass. |
+| `ConfigError` (`VerdiConfigError`) | `verdi.config` | `field`, `value`, `problems` | Unknown `city`, split fractions that do not sum to 1, an out-of-range model section value, an unknown key in `Config.from_mapping`/`from_json`/a JSON config or a `VERDI_*` environment variable, a missing `required` field, or an unreadable/non-UTF-8 config file. Fix the named field; `problems` lists all issues from one pass. |
 | `DataError` | `verdi.data` | `field`, `value`, `problems` | Missing required column, duplicated `grid_id`, non-numeric or infinite entry, `lon`/`lat` outside WGS84, an unknown census city, non-positive standard deviation, overlapping partition. Run `coerce`/`validate_table` on the frame first. |
 | `LabelError` | `verdi.labels` | `label`, `value`, `problems` | Label value outside `[0, 1]`, a repeated cell, missing/unknown/negative/all-zero fusion weights, a quality or `alpha` frame indexed differently from `labels`. Align both frames on `grid_id`; supply one weight per fused label. |
 | `ModelError` | `verdi.model` | `stage`, `field`, `value`, `problems` | Wrong rank or width, mismatched batch, empty batch, NaN/inf input, an all-False mask, out-of-range pair indices, a non-positive loss weight or a non-finite loss. Check the reported shape against the stage table. |
