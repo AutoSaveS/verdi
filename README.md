@@ -253,9 +253,28 @@ except ConfigError as exc:          # also exported as VerdiConfigError
 | `metrics` | Calibration, bootstrap and threshold settings | paper values |
 
 `Config.from_mapping` reads JSON-style nested mappings (lists become tuples,
-unknown keys are rejected), `Config.replace` returns a validated copy, and
-`load_config(path, **overrides)` merges per-section keyword overrides onto a
-JSON file. `verdi/__init__.py` re-exports `Config`, the section configs
+unknown keys are rejected), `Config.from_json` parses the same structure from
+a JSON string or UTF-8 bytes (a byte-order mark is accepted), and
+`Config.replace` returns a validated copy. `load_config(path, env=...,
+required=..., **overrides)` is the single entry point for building a run
+configuration; its sources apply in order, each overriding the previous one:
+
+1. the paper defaults of `Config`;
+2. `path`, a JSON file (an unreadable, non-UTF-8 or malformed file raises
+   `ConfigError` naming the path);
+3. `env`, an optional mapping such as `os.environ`; keys that start with
+   `env_prefix` (default `"VERDI_"`) name a field — `VERDI_CITY=paris`,
+   `VERDI_TRAINING__BATCH_SIZE=64` (a double underscore separates a section
+   from its field). Values are decoded as JSON when they parse as JSON and
+   kept as plain text otherwise. The environment is never read unless `env`
+   is passed, so a run stays reproducible by default;
+4. `**overrides` keyword arguments, with nested mappings merged per section.
+
+`required=("city", "training.batch_size")` rejects a load whose file,
+environment and overrides leave any listed field unset, reporting every
+missing name in one `ConfigError`.
+
+`verdi/__init__.py` re-exports `Config`, the section configs
 (`Stage1Config`, `Stage2Config`, `Stage3Config`, `TrainingConfig`,
 `MetricsConfig`), `CONFIG`, `CONFIG_SCHEMA`, `SECTION_SCHEMAS`, `FieldSpec`,
 `describe_config`, `load_config`, `validate_config`, `CITIES`, every error type
