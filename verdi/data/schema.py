@@ -547,7 +547,14 @@ def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
                     value=csv_path,
                 ) from error
             return csv_path
-        table.to_parquet(path, index=False)
+        try:
+            table.to_parquet(path, index=False)
+        except (OSError, ValueError, ImportError) as error:
+            raise DataError(
+                f"failed to write table to {path!r}: {error}",
+                field="path",
+                value=path,
+            ) from error
         return path
     table.to_csv(path, index=False)
     return path
