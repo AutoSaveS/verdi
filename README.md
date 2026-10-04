@@ -335,9 +335,11 @@ from `ValueError`), so one `except VerdiError` catches any rejected input.
 `ConfigError` is also exported as `VerdiConfigError` (the same class). Each
 class has a stable `code` (`VERDI_CONFIG_ERROR`, `VERDI_DATA_ERROR`,
 `VERDI_LABEL_ERROR`, `VERDI_MODEL_ERROR`, `VERDI_METRIC_ERROR`) mapped back by
-`ERROR_CODES`; `from_problems` on each class aggregates a multi-issue validation
-pass into a single error, and `to_dict()` returns a JSON-friendly record for
-logs and scripts.
+`ERROR_CODES`, and `error_for_code(code)` returns the class for a recorded code
+(raising `KeyError` that lists the known codes for an unknown one);
+`from_problems` on each class aggregates a multi-issue validation pass into a
+single error, and `to_dict()` returns a JSON-friendly record for logs and
+scripts.
 
 ## Testing
 
