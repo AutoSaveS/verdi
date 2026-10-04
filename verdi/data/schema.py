@@ -556,7 +556,14 @@ def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
                 value=path,
             ) from error
         return path
-    table.to_csv(path, index=False)
+    try:
+        table.to_csv(path, index=False)
+    except (OSError, ValueError) as error:
+        raise DataError(
+            f"failed to write table to {path!r}: {error}",
+            field="path",
+            value=path,
+        ) from error
     return path
 
 
