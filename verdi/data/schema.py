@@ -327,6 +327,27 @@ def validate_table(
                 field=name,
                 value=value,
             )
+        try:
+            entries = list(value)
+        except TypeError as error:
+            raise DataError(
+                f"{name} must be a sequence of column names",
+                field=name,
+                value=type(value).__name__,
+            ) from error
+        bad_entries = [entry for entry in entries if not isinstance(entry, str)]
+        if bad_entries:
+            raise DataError(
+                f"{name} must contain string column names",
+                field=name,
+                value=[repr(entry) for entry in bad_entries],
+            )
+        if len(set(entries)) != len(entries):
+            raise DataError(
+                f"{name} contains duplicate column names",
+                field=name,
+                value=entries,
+            )
 
     problems: List[str] = []
 
