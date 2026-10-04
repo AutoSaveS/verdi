@@ -79,6 +79,11 @@ def _numeric_series(values: pd.Series, *, name: str, non_negative: bool = True) 
     :class:`DataError` naming ``name``.
     """
     series = pd.Series(values)
+    boolean = series.map(lambda value: isinstance(value, (bool, np.bool_)))
+    if boolean.any():
+        raise DataError(
+            f"{name} must be numeric, not boolean", field=name, value="boolean"
+        )
     cleaned = series.astype(object).where(series.notna(), np.nan)
     converted = pd.to_numeric(cleaned, errors="coerce").astype(float)
     bad = series.notna() & converted.isna()
