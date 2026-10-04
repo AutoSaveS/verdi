@@ -278,10 +278,11 @@ missing name in one `ConfigError`.
 (`Stage1Config`, `Stage2Config`, `Stage3Config`, `TrainingConfig`,
 `MetricsConfig`), `CONFIG`, `CONFIG_SCHEMA`, `SECTION_SCHEMAS`, `FieldSpec`,
 `describe_config`, `load_config`, `validate_config`, `CITIES`, every error type
-(`VerdiError`, `ConfigError`, `DataError`, `LabelError`, `ModelError`,
-`MetricError`), `ERROR_CODES` and `__version__`; all package errors derive from
-`VerdiError`, so callers can catch one base class. The settings a run used are
-recorded by `Config.to_dict()` and summarised in [CHANGELOG.md](CHANGELOG.md).
+(`VerdiError`, `ConfigError` / `VerdiConfigError`, `DataError`, `LabelError`,
+`ModelError`, `MetricError`), `ERROR_CODES`, `error_for_code` and
+`__version__`; all package errors derive from `VerdiError`, so callers can
+catch one base class. The settings a run used are recorded by `Config.to_dict()`
+and summarised in [CHANGELOG.md](CHANGELOG.md).
 
 ## Model stages and loss contracts
 
