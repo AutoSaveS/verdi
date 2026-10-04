@@ -331,7 +331,8 @@ Every error carries structured attributes, so a failure points at the fix:
 
 All of `ConfigError`, `DataError`, `LabelError`, `ModelError` and `MetricError`
 derive from `VerdiError` (and `LabelError`, `ModelError` and `MetricError` also
-from `ValueError`), so one `except VerdiError` catches any rejected input. Each
+from `ValueError`), so one `except VerdiError` catches any rejected input.
+`ConfigError` is also exported as `VerdiConfigError` (the same class). Each
 class has a stable `code` (`VERDI_CONFIG_ERROR`, `VERDI_DATA_ERROR`,
 `VERDI_LABEL_ERROR`, `VERDI_MODEL_ERROR`, `VERDI_METRIC_ERROR`) mapped back by
 `ERROR_CODES`; `from_problems` on each class aggregates a multi-issue validation
