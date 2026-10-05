@@ -323,6 +323,9 @@ def completeness(frame: pd.DataFrame, columns: Optional[Sequence[str]] = None) -
             field="frame",
             value=type(frame).__name__,
         )
+    if frame.columns.has_duplicates:
+        duplicates = sorted({str(name) for name in frame.columns[frame.columns.duplicated()]})
+        raise DataError("duplicate column names", field="columns", value=duplicates)
     if isinstance(columns, (str, bytes)):
         raise DataError(
             "columns must be a sequence of column names",
