@@ -311,7 +311,7 @@ def harmonise(
     return out
 
 
-def completeness(frame: pd.DataFrame, columns: Optional[list] = None) -> pd.Series:
+def completeness(frame: pd.DataFrame, columns: Optional[Sequence[str]] = None) -> pd.Series:
     """Share of non-null values per row over ``columns`` (default: all but id).
 
     Used for the ``< 70 %`` completeness exclusion. Unknown columns raise
