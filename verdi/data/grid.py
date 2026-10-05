@@ -174,8 +174,21 @@ class Grid:
                 field="x/y",
                 value=f"{non_finite} non-finite value(s)",
             )
-        x_max = self.x_min + self.n_x * self.delta_m
-        y_max = self.y_min + self.n_y * self.delta_m
+        try:
+            x_max = self.x_min + float(self.n_x) * self.delta_m
+            y_max = self.y_min + float(self.n_y) * self.delta_m
+        except (OverflowError, ValueError) as error:
+            raise DataError(
+                "grid extent overflows floating-point range",
+                field="grid",
+                value=(self.x_min, self.y_min, self.n_x, self.n_y, self.delta_m),
+            ) from error
+        if not np.isfinite(x_max) or not np.isfinite(y_max):
+            raise DataError(
+                "grid extent overflows floating-point range",
+                field="grid",
+                value=(x_max, y_max),
+            )
         inside = (x >= self.x_min) & (x < x_max) & (y >= self.y_min) & (y < y_max)
         ix = np.full(x.shape, -1, dtype=int)
         iy = np.full(y.shape, -1, dtype=int)
