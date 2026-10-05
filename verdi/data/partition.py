@@ -167,7 +167,9 @@ def cross_city_holdout(
             value=f"{missing_labels} missing label(s)",
         )
     rng = np.random.default_rng(seed + 1)
-    candidates = cells.index[cells == "train"].to_numpy()
+    # Sort candidates by grid id so the draw depends only on the set of
+    # training cells, not on the row order of the input Series.
+    candidates = np.sort(cells.index[cells == "train"].astype(str).to_numpy())
     n = int(round(fraction * len(candidates)))
     if n == 0:
         return pd.Series(False, index=cells.index, name="cross_city_holdout")
