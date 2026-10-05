@@ -265,6 +265,17 @@ def harmonise(
             problems=[f"missing field {column!r}" for column in missing],
         )
 
+    if frame.empty:
+        out = pd.DataFrame(index=frame.index)
+        out["species"] = pd.Series([], index=frame.index, dtype=object)
+        out["dbh_cm"] = pd.Series([], index=frame.index, dtype=float)
+        out["health_grade"] = pd.Series([], index=frame.index, dtype=object)
+        out["health"] = pd.Series([], index=frame.index, dtype=float)
+        out["lat"] = pd.Series([], index=frame.index, dtype=float)
+        out["lon"] = pd.Series([], index=frame.index, dtype=float)
+        out["city"] = pd.Series([], index=frame.index, dtype=object)
+        return out
+
     out = pd.DataFrame(index=frame.index)
 
     if spec.get("species_parts"):
