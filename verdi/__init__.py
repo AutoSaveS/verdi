@@ -37,8 +37,10 @@ __version__ = "0.1.0"
 
 __all__ = [
     "__version__",
+    # Configuration
     "CITIES",
     "CONFIG",
+    "CONFIG_SCHEMA",
     "Config",
     "ConfigError",
     "MetricsConfig",
