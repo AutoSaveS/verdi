@@ -85,6 +85,19 @@ class VerdiError(Exception):
         Optional key/value pairs attached to the error. They are appended to
         the string form of the exception, so the offending field or value is
         visible in a traceback without extra formatting.
+
+    Attributes
+    ----------
+    code:
+        Stable machine-readable identifier, unique per concrete class and
+        independent of the human-readable message.
+    message:
+        The human-readable description passed on construction.
+    context:
+        Dictionary of attached key/value pairs (empty when none were given).
+    problems:
+        Every problem found in one validation pass; empty unless the error
+        was built with :meth:`from_problems`.
     """
 
     def __init__(
