@@ -52,4 +52,11 @@ __all__ = [
     "describe_config",
     "load_config",
     "validate_config",
+    # Errors
+    "ConfigError",
+    "DataError",
+    "ERROR_CODES",
+    "LabelError",
+    "ModelError",
+    "VerdiError",
 ]
