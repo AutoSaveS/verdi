@@ -42,7 +42,7 @@ __all__ = [
     "CONFIG",
     "CONFIG_SCHEMA",
     "Config",
-    "ConfigError",
+    "FieldSpec",
     "MetricsConfig",
     "ModelError",
     "Stage1Config",
