@@ -49,7 +49,7 @@ __all__ = [
     "Stage2Config",
     "Stage3Config",
     "TrainingConfig",
-    "VerdiError",
+    "describe_config",
     "load_config",
     "validate_config",
 ]
