@@ -29,7 +29,49 @@ Class             Code
 
 from __future__ import annotations
 
-from typing import Iterable, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Mapping, Optional, Sequence, Tuple, Type
+
+__all__ = [
+    "ConfigError",
+    "DataError",
+    "ERROR_CODES",
+    "LabelError",
+    "ModelError",
+    "VerdiError",
+    "format_problems",
+]
+
+
+def format_problems(
+    problems: Iterable[str],
+    *,
+    header: str,
+) -> Tuple[str, Tuple[str, ...]]:
+    """Return ``(message, items)`` for one validation pass.
+
+    ``message`` is ``header`` followed by one ``"  - <problem>"`` line per
+    entry. A bare string is rejected because iterating it would split the
+    text into single characters; an empty iterable is rejected because an
+    error without a problem has nothing to report. Both raise
+    :class:`ValueError`, which signals a programming mistake rather than bad
+    user input.
+    """
+    if isinstance(problems, (str, bytes)):
+        raise ValueError(
+            "from_problems requires an iterable of problem strings, "
+            "not a bare string"
+        )
+    try:
+        items = tuple(str(problem) for problem in problems)
+    except TypeError:
+        raise ValueError(
+            "from_problems requires an iterable of problem strings, "
+            f"got {type(problems).__name__}"
+        ) from None
+    if not items:
+        raise ValueError("from_problems requires at least one problem")
+    listing = "\n".join(f"  - {item}" for item in items)
+    return f"{header}:\n{listing}", items
 
 
 class VerdiError(Exception):
