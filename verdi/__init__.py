@@ -44,7 +44,7 @@ __all__ = [
     "Config",
     "FieldSpec",
     "MetricsConfig",
-    "ModelError",
+    "SECTION_SCHEMAS",
     "Stage1Config",
     "Stage2Config",
     "Stage3Config",
