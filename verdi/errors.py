@@ -9,6 +9,22 @@ the model stages and loss terms when a tensor, mask or handoff breaks its
 contract. Each records the offending field, the rejected value and every
 problem found in a validation pass, so a failure points at the fix instead of
 surfacing later in the model code.
+
+Every class carries a stable machine-readable :attr:`VerdiError.code`, and
+:data:`ERROR_CODES` maps each code back to its class. The codes are part of
+the public API: they do not change when a message is reworded, which makes
+them safe to match in logs, scripts and downstream guards. Use
+:meth:`VerdiError.to_dict` to obtain a JSON-friendly record of a failure.
+
+================  =========================
+Class             Code
+================  =========================
+``VerdiError``    ``VERDI_ERROR``
+``ConfigError``   ``VERDI_CONFIG_ERROR``
+``DataError``     ``VERDI_DATA_ERROR``
+``LabelError``    ``VERDI_LABEL_ERROR``
+``ModelError``    ``VERDI_MODEL_ERROR``
+================  =========================
 """
 
 from __future__ import annotations
