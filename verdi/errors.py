@@ -125,6 +125,41 @@ class VerdiError(Exception):
         )
         return f"{self.message} ({details})"
 
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.message!r}, code={self.code!r})"
+
+    def to_dict(self) -> Dict[str, object]:
+        """Return a JSON-friendly record of the error.
+
+        The result holds the class name (``type``), the stable ``code``, the
+        human-readable ``message``, the structured ``context`` and the
+        ``problems`` collected in a validation pass.
+        """
+        return {
+            "type": type(self).__name__,
+            "code": self.code,
+            "message": self.message,
+            "context": dict(self.context),
+            "problems": list(self.problems),
+        }
+
+    @classmethod
+    def from_problems(
+        cls,
+        problems: Iterable[str],
+        *,
+        header: Optional[str] = None,
+        **context: object,
+    ) -> "VerdiError":
+        """Build one error from every problem found in a validation pass."""
+        message, items = format_problems(
+            problems,
+            header=cls.default_header if header is None else header,
+        )
+        error = cls(message, context=context or None)
+        error.problems = items
+        return error
+
 
 class DataError(VerdiError):
     """A data frame, grid, census or partition violates its invariants.
