@@ -100,6 +100,13 @@ class VerdiError(Exception):
         was built with :meth:`from_problems`.
     """
 
+    #: Stable error code; overridden by every concrete subclass.
+    code: str = "VERDI_ERROR"
+    #: Header used by :meth:`from_problems` when none is supplied.
+    default_header: str = "invalid inputs"
+    #: Class-level default so :meth:`to_dict` works on plain errors too.
+    problems: Tuple[str, ...] = ()
+
     def __init__(
         self,
         message: str,
