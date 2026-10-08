@@ -182,6 +182,9 @@ class DataError(VerdiError):
         Every problem found in a single validation pass.
     """
 
+    code: str = "VERDI_DATA_ERROR"
+    default_header: str = "invalid data"
+
     def __init__(
         self,
         message: str,
