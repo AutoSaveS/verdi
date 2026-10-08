@@ -208,7 +208,8 @@ class DataError(VerdiError):
         cls,
         problems: Iterable[str],
         *,
-        header: str = "invalid data",
+        header: Optional[str] = None,
+        field: Optional[str] = None,
     ) -> "DataError":
         """Build one error from every problem found in a validation pass."""
         items = [str(problem) for problem in problems]
