@@ -212,11 +212,11 @@ class DataError(VerdiError):
         field: Optional[str] = None,
     ) -> "DataError":
         """Build one error from every problem found in a validation pass."""
-        items = [str(problem) for problem in problems]
-        if not items:
-            raise ValueError("from_problems requires at least one problem")
-        listing = "\n".join(f"  - {item}" for item in items)
-        return cls(f"{header}:\n{listing}", problems=items)
+        message, items = format_problems(
+            problems,
+            header=cls.default_header if header is None else header,
+        )
+        return cls(message, field=field, problems=items)
 
 
 class LabelError(VerdiError, ValueError):
