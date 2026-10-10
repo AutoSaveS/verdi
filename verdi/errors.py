@@ -386,7 +386,8 @@ class ConfigError(VerdiError):
         cls,
         problems: Iterable[str],
         *,
-        header: str = "invalid configuration",
+        header: Optional[str] = None,
+        field: Optional[str] = None,
     ) -> "ConfigError":
         """Build one error from every problem found in a validation pass.
 
