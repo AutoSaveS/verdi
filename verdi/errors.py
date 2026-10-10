@@ -360,6 +360,9 @@ class ConfigError(VerdiError):
         single-field error.
     """
 
+    code: str = "VERDI_CONFIG_ERROR"
+    default_header: str = "invalid configuration"
+
     def __init__(
         self,
         message: str,
