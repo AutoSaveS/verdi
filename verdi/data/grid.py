@@ -109,8 +109,6 @@ class Grid:
         if not np.issubdtype(ix.dtype, np.integer) or not np.issubdtype(iy.dtype, np.integer):
             raise DataError("cell indices must be integers", field="ix", value=(ix.dtype, iy.dtype))
         if ix.size:
-            if not np.issubdtype(ix.dtype, np.integer) or not np.issubdtype(iy.dtype, np.integer):
-                raise DataError("cell indices must be integers", field="ix", value=(ix.dtype, iy.dtype))
             if (ix < 0).any() or (iy < 0).any():
                 raise DataError("cell indices must be non-negative", field="ix",
                                 value=(int(ix.min()), int(iy.min())))
@@ -123,9 +121,14 @@ class Grid:
         return np.asarray([f"{i:05d}_{j:05d}" for i, j in zip(ix, iy)], dtype=str)
 
     def index_of(self, x: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        """Cell indices of projected points; points outside the grid get ``-1``."""
-        x = np.asarray(x, dtype=float)
-        y = np.asarray(y, dtype=float)
+        """Cell indices of projected points; points outside the grid get ``-1``.
+
+        Only coordinates inside the grid are divided by ``delta_m``, so very
+        large finite coordinates outside the grid cannot overflow the integer
+        conversion.
+        """
+        x = _as_float_array(x, name="x")
+        y = _as_float_array(y, name="y")
         if x.shape != y.shape:
             raise DataError(
                 "x and y must have the same shape", field="shape", value=(x.shape, y.shape)
