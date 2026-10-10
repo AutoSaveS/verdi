@@ -335,6 +335,7 @@ class ModelError(VerdiError, ValueError):
         *,
         header: Optional[str] = None,
         stage: Optional[str] = None,
+        field: Optional[str] = None,
     ) -> "ModelError":
         """Build one error from every problem found in a validation pass."""
         items = [str(problem) for problem in problems]
