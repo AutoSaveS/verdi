@@ -292,12 +292,17 @@ def validate_table(
     :class:`DataError`:
 
     * missing ``required`` columns;
-    * duplicated values in the ``unique`` identifier columns;
+    * duplicated or missing/blank values in the ``unique`` identifier columns;
     * non-numeric entries in any numeric column (declared columns plus
       ``finite``);
     * infinite values in any numeric column, and missing values in the
       ``finite`` columns (or everywhere when ``allow_nan`` is ``False``);
-    * ``lon``/``lat`` outside their WGS84 ranges.
+    * numeric values outside :data:`RANGE_BOUNDS`;
+    * ``lon``/``lat`` outside their WGS84 ranges;
+    * non-string values in :data:`TEXT_COLUMNS`;
+    * ``partition`` values outside :data:`PARTITION_LABELS`;
+    * non-boolean or missing entries in :data:`FLAG_COLUMNS`;
+    * availability flags that disagree with their label column.
     """
     if not isinstance(table, pd.DataFrame):
         raise DataError(
