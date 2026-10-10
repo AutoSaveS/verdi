@@ -242,6 +242,9 @@ class LabelError(VerdiError, ValueError):
         Every problem found in a single validation pass.
     """
 
+    code: str = "VERDI_LABEL_ERROR"
+    default_header: str = "invalid label inputs"
+
     def __init__(
         self,
         message: str,
