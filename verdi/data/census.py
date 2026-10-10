@@ -307,13 +307,30 @@ def completeness(frame: pd.DataFrame, columns: Optional[list] = None) -> pd.Seri
             field="frame",
             value=type(frame).__name__,
         )
-    cols = (
-        list(columns)
-        if columns is not None
-        else [name for name in frame.columns if name not in {"grid_id", "city"}]
-    )
+    if isinstance(columns, (str, bytes)):
+        raise DataError(
+            "columns must be a sequence of column names",
+            field="columns",
+            value=columns,
+        )
+    if columns is not None:
+        try:
+            cols = [str(name) for name in columns]
+        except TypeError as error:
+            raise DataError(
+                "columns must be a sequence of column names",
+                field="columns",
+                value=type(columns).__name__,
+            ) from error
+    else:
+        cols = [name for name in frame.columns if name not in {"grid_id", "city"}]
     if not cols:
         raise DataError("completeness requires at least one column", field="columns")
+    duplicates = sorted({name for name in cols if cols.count(name) > 1})
+    if duplicates:
+        raise DataError(
+            "duplicate column names requested", field="columns", value=duplicates
+        )
     missing = [name for name in cols if name not in frame.columns]
     if missing:
         raise DataError(
