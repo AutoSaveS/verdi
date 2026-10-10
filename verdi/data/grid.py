@@ -44,6 +44,20 @@ def _finite_coordinate(value: object, *, name: str) -> float:
     return number
 
 
+def _as_float_array(values: object, *, name: str) -> np.ndarray:
+    """Convert point coordinates to a float array, rejecting non-numeric input."""
+    if isinstance(values, (str, bytes)):
+        raise DataError(f"{name} must be numeric", field=name, value=values)
+    try:
+        return np.asarray(values, dtype=float)
+    except (TypeError, ValueError) as error:
+        raise DataError(
+            f"{name} must contain numeric values",
+            field=name,
+            value=type(values).__name__,
+        ) from error
+
+
 @dataclass(frozen=True)
 class Grid:
     """A regular grid over a projected (metre) bounding box."""
@@ -86,6 +100,14 @@ class Grid:
                 field="shape",
                 value=(ix.shape, iy.shape),
             )
+        if ix.ndim != 1:
+            raise DataError(
+                "cell indices must be one-dimensional",
+                field="shape",
+                value=ix.shape,
+            )
+        if not np.issubdtype(ix.dtype, np.integer) or not np.issubdtype(iy.dtype, np.integer):
+            raise DataError("cell indices must be integers", field="ix", value=(ix.dtype, iy.dtype))
         if ix.size:
             if not np.issubdtype(ix.dtype, np.integer) or not np.issubdtype(iy.dtype, np.integer):
                 raise DataError("cell indices must be integers", field="ix", value=(ix.dtype, iy.dtype))
