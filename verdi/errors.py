@@ -338,11 +338,11 @@ class ModelError(VerdiError, ValueError):
         field: Optional[str] = None,
     ) -> "ModelError":
         """Build one error from every problem found in a validation pass."""
-        items = [str(problem) for problem in problems]
-        if not items:
-            raise ValueError("from_problems requires at least one problem")
-        listing = "\n".join(f"  - {item}" for item in items)
-        return cls(f"{header}:\n{listing}", stage=stage, problems=items)
+        message, items = format_problems(
+            problems,
+            header=cls.default_header if header is None else header,
+        )
+        return cls(message, stage=stage, field=field, problems=items)
 
 
 class ConfigError(VerdiError):
