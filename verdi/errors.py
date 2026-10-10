@@ -268,7 +268,8 @@ class LabelError(VerdiError, ValueError):
         cls,
         problems: Iterable[str],
         *,
-        header: str = "invalid label inputs",
+        header: Optional[str] = None,
+        label: Optional[str] = None,
     ) -> "LabelError":
         """Build one error from every problem found in a validation pass."""
         items = [str(problem) for problem in problems]
