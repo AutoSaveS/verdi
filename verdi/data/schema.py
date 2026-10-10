@@ -134,6 +134,26 @@ COLUMN_ALIASES: Dict[str, str] = {
     "latitude": "lat",
 }
 
+#: Valid values of the ``partition`` column.
+PARTITION_LABELS: Tuple[str, ...] = ("train", "validation", "test")
+
+#: Finite range checks for numeric columns, as ``(minimum, maximum)``;
+#: ``None`` leaves one side unbounded. Checked by :func:`validate_table`.
+RANGE_BOUNDS: Dict[str, Tuple[Optional[float], Optional[float]]] = {
+    "R_A": (0.0, 1.0),
+    "R_B": (0.0, 1.0),
+    "R_C": (0.0, 1.0),
+    "completeness": (0.0, 1.0),
+    "canopy_cover_ratio": (0.0, 1.0),
+    "impervious_ratio": (0.0, 1.0),
+    "building_coverage": (0.0, 1.0),
+    "sky_view_factor": (0.0, 1.0),
+    "ndvi_std": (0.0, None),
+    "soil_clay_pct": (0.0, 100.0),
+    "tree_count": (0.0, None),
+    "tree_count_obs": (0.0, None),
+}
+
 
 def columns() -> List[str]:
     """Columns present in the per-city table."""
@@ -208,6 +228,29 @@ def _as_float(series: pd.Series, column: str) -> pd.Series:
             value=examples,
         )
     return converted
+
+
+def _is_missing(value: object) -> bool:
+    """Return ``True`` for scalar missing markers (``None``, ``NaN``, ``pd.NA``)."""
+    if value is None:
+        return True
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_bool_like(values: pd.Series) -> bool:
+    """Return ``True`` when every non-missing entry is a boolean or ``0``/``1``."""
+    for value in values.dropna().unique():
+        if isinstance(value, (bool, np.bool_)):
+            continue
+        if isinstance(value, (int, np.integer)) and int(value) in (0, 1):
+            continue
+        if isinstance(value, (float, np.floating)) and float(value) in (0.0, 1.0):
+            continue
+        return False
+    return True
 
 
 def _as_bool(series: pd.Series, column: str) -> pd.Series:
