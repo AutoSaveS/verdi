@@ -313,6 +313,13 @@ def validate_table(
     if table.columns.has_duplicates:
         duplicates = sorted({str(name) for name in table.columns[table.columns.duplicated()]})
         raise DataError("duplicate column names", field="columns", value=duplicates)
+    for name, value in (("required", required), ("finite", finite), ("unique", unique)):
+        if isinstance(value, (str, bytes)):
+            raise DataError(
+                f"{name} must be a sequence of column names",
+                field=name,
+                value=value,
+            )
 
     problems: List[str] = []
 
@@ -324,6 +331,18 @@ def validate_table(
         if column not in table.columns:
             continue
         values = table[column]
+        missing_ids = values.isna()
+        if missing_ids.any():
+            problems.append(
+                f"column {column!r} has {int(missing_ids.sum())} missing value(s)"
+            )
+        blank = values.map(
+            lambda value: isinstance(value, (str, np.str_)) and not value.strip()
+        )
+        if blank.any():
+            problems.append(
+                f"column {column!r} has {int(blank.sum())} blank value(s)"
+            )
         mask = values.duplicated(keep=False) & values.notna()
         if mask.any():
             examples = [str(value) for value in values[mask].unique()[:5]]
