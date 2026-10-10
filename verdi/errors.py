@@ -303,6 +303,9 @@ class ModelError(VerdiError, ValueError):
         Every problem found in a single validation pass.
     """
 
+    code: str = "VERDI_MODEL_ERROR"
+    default_header: str = "invalid model inputs"
+
     def __init__(
         self,
         message: str,
