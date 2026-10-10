@@ -233,6 +233,15 @@ def harmonise(
             field="frame",
             value=type(frame).__name__,
         )
+    if frame.columns.has_duplicates:
+        duplicates = sorted({str(name) for name in frame.columns[frame.columns.duplicated()]})
+        raise DataError("duplicate column names", field="columns", value=duplicates)
+    if circumference_unit not in {"cm", "in"}:
+        raise DataError(
+            f"unsupported circumference_unit {circumference_unit!r}; expected 'cm' or 'in'",
+            field="circumference_unit",
+            value=circumference_unit,
+        )
     spec = FIELD_MAP[city]
 
     required: List[str] = [spec["dbh"]]

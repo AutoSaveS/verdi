@@ -550,7 +550,11 @@ def read_table(path: str, validate: bool = True) -> pd.DataFrame:
             "reading .parquet tables requires pyarrow",
             field="path",
             value=path,
-        )
+        ) from error
+    except (OSError, ValueError, pd.errors.ParserError, pd.errors.EmptyDataError) as error:
+        raise DataError(
+            f"failed to read table: {error}", field="path", value=path
+        ) from error
     frame = normalise_columns(frame)
     if validate:
         validate_table(frame, required=REQUIRED_COLUMNS)
