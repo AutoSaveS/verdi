@@ -394,8 +394,15 @@ class ConfigError(VerdiError):
         Collecting the problems means a misconfigured run reports all of them
         at once instead of one per re-run.
         """
-        items = [str(problem) for problem in problems]
-        if not items:
-            raise ValueError("from_problems requires at least one problem")
-        listing = "\n".join(f"  - {item}" for item in items)
-        return cls(f"{header}:\n{listing}", problems=items)
+        message, items = format_problems(
+            problems,
+            header=cls.default_header if header is None else header,
+        )
+        return cls(message, field=field, problems=items)
+
+
+#: Map of every stable error code to the class that raises it.
+ERROR_CODES: Dict[str, Type[VerdiError]] = {
+    cls.code: cls
+    for cls in (VerdiError, ConfigError, DataError, LabelError, ModelError)
+}
