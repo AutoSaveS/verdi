@@ -333,7 +333,7 @@ class ModelError(VerdiError, ValueError):
         cls,
         problems: Iterable[str],
         *,
-        header: str = "invalid model inputs",
+        header: Optional[str] = None,
         stage: Optional[str] = None,
     ) -> "ModelError":
         """Build one error from every problem found in a validation pass."""
