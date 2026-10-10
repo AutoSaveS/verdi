@@ -528,15 +528,26 @@ def read_table(path: str, validate: bool = True) -> pd.DataFrame:
     if not isinstance(path, str) or not path.strip():
         raise DataError("input path must be a non-empty string", field="path", value=path)
     lower = path.lower()
-    if lower.endswith(".parquet"):
-        frame = pd.read_parquet(path)
-    elif lower.endswith(".csv"):
-        frame = pd.read_csv(path)
-    elif lower.endswith(".tsv"):
-        frame = pd.read_csv(path, sep="\t")
-    else:
+    try:
+        if lower.endswith(".parquet"):
+            frame = pd.read_parquet(path)
+        elif lower.endswith(".csv"):
+            frame = pd.read_csv(path)
+        elif lower.endswith(".tsv"):
+            frame = pd.read_csv(path, sep="\t")
+        else:
+            raise DataError(
+                "unsupported table format; expected .parquet, .csv or .tsv",
+                field="path",
+                value=path,
+            )
+    except FileNotFoundError as error:
         raise DataError(
-            "unsupported table format; expected .parquet, .csv or .tsv",
+            "table file does not exist", field="path", value=path
+        ) from error
+    except ImportError as error:
+        raise DataError(
+            "reading .parquet tables requires pyarrow",
             field="path",
             value=path,
         )
