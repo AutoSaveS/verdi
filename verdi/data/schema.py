@@ -378,6 +378,73 @@ def validate_table(
                     f"column {column!r} has {int(outside.sum())} value(s) outside "
                     f"[{low:g}, {high:g}], e.g. {example:g}"
                 )
+        limits = RANGE_BOUNDS.get(column)
+        if limits is not None:
+            low, high = limits
+            outside = np.zeros(array.shape, dtype=bool)
+            if low is not None:
+                outside |= array < low
+            if high is not None:
+                outside |= array > high
+            outside &= ~np.isnan(array)
+            if outside.any():
+                example = float(array[outside][0])
+                left = "-inf" if low is None else f"{low:g}"
+                right = "+inf" if high is None else f"{high:g}"
+                problems.append(
+                    f"column {column!r} has {int(outside.sum())} value(s) outside "
+                    f"[{left}, {right}], e.g. {example:g}"
+                )
+
+    for column in TEXT_COLUMNS:
+        if column not in table.columns:
+            continue
+        values = table[column]
+        bad = values.map(
+            lambda value: (not _is_missing(value))
+            and not isinstance(value, (str, np.str_))
+        )
+        if bad.any():
+            examples = [repr(value) for value in values[bad].unique()[:5]]
+            problems.append(
+                f"column {column!r} must hold strings, e.g. {examples}"
+            )
+
+    if "partition" in table.columns:
+        values = table["partition"].dropna()
+        invalid = values[~values.astype(str).isin(PARTITION_LABELS)]
+        if len(invalid):
+            examples = sorted({str(value) for value in invalid.unique()})[:5]
+            problems.append(
+                f"column 'partition' has {len(invalid)} invalid label(s): {examples}"
+            )
+
+    for column in FLAG_COLUMNS:
+        if column not in table.columns:
+            continue
+        values = table[column]
+        missing_flags = int(values.isna().sum())
+        if missing_flags:
+            problems.append(
+                f"flag column {column!r} contains {missing_flags} missing value(s)"
+            )
+        elif not _is_bool_like(values):
+            problems.append(f"column {column!r} must be boolean")
+
+    for label in LABEL_COLUMNS:
+        flag = f"{label}_available"
+        if label not in table.columns or flag not in table.columns:
+            continue
+        flags = table[flag]
+        if flags.isna().any() or not _is_bool_like(flags):
+            continue  # already reported by the flag check above
+        expected = table[label].notna()
+        mismatched = flags.astype(bool).ne(expected)
+        if mismatched.any():
+            problems.append(
+                f"column {flag!r} disagrees with {label!r} availability in "
+                f"{int(mismatched.sum())} row(s)"
+            )
 
     if problems:
         raise DataError.from_problems(problems, header="invalid table")
@@ -428,6 +495,12 @@ def write_table(table: pd.DataFrame, path: str, prefer_parquet: bool = True,
     The table is validated against the schema first unless ``validate=False``.
     Returns the path actually written.
     """
+    if not isinstance(table, pd.DataFrame):
+        raise DataError(
+            "expected a pandas DataFrame",
+            field="table",
+            value=type(table).__name__,
+        )
     if not isinstance(path, str) or not path.strip():
         raise DataError("output path must be a non-empty string", field="path", value=path)
     if validate:
