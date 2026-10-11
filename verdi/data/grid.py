@@ -133,6 +133,10 @@ class Grid:
             raise DataError(
                 "x and y must have the same shape", field="shape", value=(x.shape, y.shape)
             )
+        if x.ndim == 0:
+            raise DataError(
+                "x and y must be at least one-dimensional", field="shape", value=x.shape
+            )
         non_finite = int((~np.isfinite(x)).sum() + (~np.isfinite(y)).sum())
         if non_finite:
             raise DataError(
@@ -140,10 +144,17 @@ class Grid:
                 field="x/y",
                 value=f"{non_finite} non-finite value(s)",
             )
-        ix = np.floor((x - self.x_min) / self.delta_m).astype(int)
-        iy = np.floor((y - self.y_min) / self.delta_m).astype(int)
-        inside = (ix >= 0) & (ix < self.n_x) & (iy >= 0) & (iy < self.n_y)
-        return np.where(inside, ix, -1), np.where(inside, iy, -1)
+        x_max = self.x_min + self.n_x * self.delta_m
+        y_max = self.y_min + self.n_y * self.delta_m
+        inside = (x >= self.x_min) & (x < x_max) & (y >= self.y_min) & (y < y_max)
+        ix = np.full(x.shape, -1, dtype=int)
+        iy = np.full(y.shape, -1, dtype=int)
+        if inside.any():
+            ix_inside = np.floor((x[inside] - self.x_min) / self.delta_m)
+            iy_inside = np.floor((y[inside] - self.y_min) / self.delta_m)
+            ix[inside] = np.clip(ix_inside, 0, self.n_x - 1).astype(int)
+            iy[inside] = np.clip(iy_inside, 0, self.n_y - 1).astype(int)
+        return ix, iy
 
     def centres(self) -> Iterator[Tuple[str, float, float]]:
         for i in range(self.n_x):
