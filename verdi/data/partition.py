@@ -159,6 +159,13 @@ def cross_city_holdout(
         raise DataError(
             "cells carries unknown split labels", field="cells", value=unknown
         )
+    missing_labels = int(cells.isna().sum())
+    if missing_labels:
+        raise DataError(
+            "cells carries missing split labels",
+            field="cells",
+            value=f"{missing_labels} missing label(s)",
+        )
     rng = np.random.default_rng(seed + 1)
     candidates = cells.index[cells == "train"].to_numpy()
     n = int(round(fraction * len(candidates)))
@@ -184,6 +191,12 @@ def validate_partition(
     reported in one :class:`DataError`.
     """
     problems: List[str] = []
+    if not isinstance(blocks, pd.DataFrame):
+        raise DataError(
+            "blocks must be a DataFrame",
+            field="blocks",
+            value=type(blocks).__name__,
+        )
     for column in ("block_id", "split"):
         if column not in blocks.columns:
             raise DataError(
