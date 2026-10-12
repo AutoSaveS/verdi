@@ -43,6 +43,13 @@ from .grid import Grid
 SPLIT_LABELS: Tuple[str, ...] = ("train", "validation", "test")
 
 
+def _require_grid(grid: object, *, name: str = "grid") -> Grid:
+    """Reject anything that is not a :class:`Grid` before touching it."""
+    if not isinstance(grid, Grid):
+        raise DataError("expected a Grid", field=name, value=type(grid).__name__)
+    return grid
+
+
 @dataclass(frozen=True)
 class PartitionResult:
     """Super-block assignment and the per-cell split labels."""

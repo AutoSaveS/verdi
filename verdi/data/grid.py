@@ -226,8 +226,8 @@ def assign_points(grid: Grid, x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
         raise DataError(
             "expected a Grid", field="grid", value=type(grid).__name__
         )
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
+    x = _as_float_array(x, name="x")
+    y = _as_float_array(y, name="y")
     if x.shape != y.shape:
         raise DataError(
             "x and y must have the same shape", field="shape", value=(x.shape, y.shape)
