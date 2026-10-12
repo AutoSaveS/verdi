@@ -41,18 +41,39 @@ class ZScoreParams:
         strictly positive (dividing by it would produce ``inf``/``NaN``).
         """
         problems: List[str] = []
+        if not isinstance(self.mean, pd.Series) or not isinstance(self.std, pd.Series):
+            raise DataError(
+                "z-score mean and std must be pandas Series",
+                field="params",
+                value=(type(self.mean).__name__, type(self.std).__name__),
+            )
+        if self.mean.index.has_duplicates or self.std.index.has_duplicates:
+            problems.append("mean and std must not repeat a column")
         if list(self.mean.index) != list(self.std.index):
             problems.append("mean and std must index the same columns")
-        for column in self.std.index:
-            value = self.std[column]
-            if not np.isfinite(value) or value <= 0:
-                problems.append(
-                    f"std for {column!r} must be finite and positive, got {value!r}"
-                )
-        for column in self.mean.index:
-            value = self.mean[column]
-            if not np.isfinite(value):
-                problems.append(f"mean for {column!r} must be finite, got {value!r}")
+        for label, series in (("std", self.std), ("mean", self.mean)):
+            for column in series.index:
+                value = series[column]
+                if isinstance(value, (bool, np.bool_)):
+                    problems.append(
+                        f"{label} for {column!r} must be numeric, got {value!r}"
+                    )
+                    continue
+                try:
+                    number = float(value)
+                except (TypeError, ValueError):
+                    problems.append(
+                        f"{label} for {column!r} must be numeric, got {value!r}"
+                    )
+                    continue
+                if label == "std" and (not np.isfinite(number) or number <= 0):
+                    problems.append(
+                        f"std for {column!r} must be finite and positive, got {value!r}"
+                    )
+                elif label == "mean" and not np.isfinite(number):
+                    problems.append(
+                        f"mean for {column!r} must be finite, got {value!r}"
+                    )
         if problems:
             raise DataError.from_problems(problems, header="invalid z-score parameters")
         return self
