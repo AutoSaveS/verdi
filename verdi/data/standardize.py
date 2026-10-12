@@ -83,6 +83,15 @@ class ZScoreParams:
 
     @classmethod
     def from_frame(cls, frame: pd.DataFrame) -> "ZScoreParams":
+        if not isinstance(frame, pd.DataFrame):
+            raise DataError(
+                "expected a pandas DataFrame",
+                field="frame",
+                value=type(frame).__name__,
+            )
+        if frame.columns.has_duplicates:
+            duplicates = sorted({str(name) for name in frame.columns[frame.columns.duplicated()]})
+            raise DataError("duplicate column names", field="columns", value=duplicates)
         missing = [name for name in ("mean", "std") if name not in frame.columns]
         if missing:
             raise DataError(
@@ -103,7 +112,23 @@ def _check_columns(frame: pd.DataFrame, columns: Sequence[str]) -> List[str]:
             field="frame",
             value=type(frame).__name__,
         )
-    cols = [str(column) for column in columns]
+    if frame.columns.has_duplicates:
+        duplicates = sorted({str(name) for name in frame.columns[frame.columns.duplicated()]})
+        raise DataError("duplicate column names in frame", field="frame", value=duplicates)
+    if isinstance(columns, (str, bytes)):
+        raise DataError(
+            "columns must be a sequence of column names",
+            field="columns",
+            value=columns,
+        )
+    try:
+        cols = [str(column) for column in columns]
+    except TypeError as error:
+        raise DataError(
+            "columns must be a sequence of column names",
+            field="columns",
+            value=type(columns).__name__,
+        ) from error
     if not cols:
         raise DataError("at least one column is required", field="columns", value=cols)
     duplicates = sorted({column for column in cols if cols.count(column) > 1})
