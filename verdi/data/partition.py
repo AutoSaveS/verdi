@@ -204,10 +204,15 @@ def validate_partition(
                 field="blocks",
                 value=list(blocks.columns),
             )
+    if blocks.empty:
+        problems.append("blocks is empty")
     if blocks["block_id"].duplicated().any():
         duplicates = blocks.loc[blocks["block_id"].duplicated(keep=False), "block_id"]
         examples = sorted({str(value) for value in duplicates.unique()})[:5]
         problems.append(f"super-blocks assigned more than once: {examples}")
+    missing_blocks = int(blocks["split"].isna().sum())
+    if missing_blocks:
+        problems.append(f"super-blocks with a missing split: {missing_blocks}")
     unknown_blocks = sorted(
         str(label) for label in set(blocks["split"].dropna().unique()) - set(SPLIT_LABELS)
     )
