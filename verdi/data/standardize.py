@@ -201,6 +201,12 @@ def transform(frame: pd.DataFrame, params: ZScoreParams,
     every transformed column. Non-finite inputs are rejected unless
     ``allow_nan=True``, in which case missing values pass through as ``NaN``.
     """
+    if not isinstance(params, ZScoreParams):
+        raise DataError(
+            "expected ZScoreParams",
+            field="params",
+            value=type(params).__name__,
+        )
     params.validate()
     cols = list(columns) if columns is not None else list(params.mean.index)
     cols = _check_columns(frame, cols)
@@ -259,6 +265,13 @@ def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
         if unknown:
             raise DataError(
                 "unknown split labels", field="split", value=unknown
+            )
+        missing_labels = int(labels.isna().sum())
+        if missing_labels:
+            raise DataError(
+                "split labels must not be missing",
+                field="split",
+                value=f"{missing_labels} missing label(s)",
             )
         mask = labels == fit_on
         if not mask.any():
