@@ -274,9 +274,20 @@ def validate_partition(
                 })
                 if missing_flags:
                     problems.append(
-                        f"{int(leaked.sum())} hold-out cell(s) fall outside the training "
-                        f"partition, e.g. {examples}"
+                        f"hold-out flags contain {missing_flags} missing value(s)"
                     )
+                elif invalid:
+                    problems.append(
+                        f"hold-out flags must be boolean, e.g. {invalid[:5]}"
+                    )
+                else:
+                    leaked = flags.astype(bool) & cells.notna() & cells.ne("train")
+                    if leaked.any():
+                        examples = sorted({str(value) for value in cells[leaked].unique()})[:5]
+                        problems.append(
+                            f"{int(leaked.sum())} hold-out cell(s) fall outside the training "
+                            f"partition, e.g. {examples}"
+                        )
 
     if problems:
         raise DataError.from_problems(problems, header="invalid partition")
