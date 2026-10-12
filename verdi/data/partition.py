@@ -226,6 +226,9 @@ def validate_partition(
             duplicates = cells.index[cells.index.duplicated(keep=False)]
             examples = sorted({str(value) for value in duplicates.unique()})[:5]
             problems.append(f"cells assigned to more than one row: {examples}")
+        missing_cells = int(cells.isna().sum())
+        if missing_cells:
+            problems.append(f"cells missing a split label: {missing_cells}")
         unknown_cells = sorted(
             str(label) for label in set(cells.dropna().unique()) - set(SPLIT_LABELS)
         )
@@ -260,9 +263,16 @@ def validate_partition(
             if not flags.index.equals(cells.index):
                 problems.append("hold-out flags must be indexed like the cell split")
             else:
-                leaked = flags.astype(bool) & cells.ne("train")
-                if leaked.any():
-                    examples = sorted({str(value) for value in cells[leaked].unique()})[:5]
+                missing_flags = int(flags.isna().sum())
+                invalid = sorted({
+                    repr(value) for value in flags.dropna().unique()
+                    if not isinstance(value, (bool, np.bool_))
+                    and not (
+                        isinstance(value, (int, np.integer, float, np.floating))
+                        and float(value) in (0.0, 1.0)
+                    )
+                })
+                if missing_flags:
                     problems.append(
                         f"{int(leaked.sum())} hold-out cell(s) fall outside the training "
                         f"partition, e.g. {examples}"
