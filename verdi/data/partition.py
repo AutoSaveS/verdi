@@ -111,6 +111,15 @@ def assign_blocks(
             field="fractions",
             value=f"train={n_train}, validation={n_val}, blocks={len(blocks)}",
         )
+    if len(blocks) >= len(SPLIT_LABELS) and min(n_train, n_val, n_test) < 1:
+        raise DataError(
+            "too few super-blocks to populate train, validation and test",
+            field="grid",
+            value=(
+                f"blocks={len(blocks)}, train={n_train}, "
+                f"validation={n_val}, test={n_test}"
+            ),
+        )
 
     labels = np.array(["train"] * len(blocks), dtype=object)
     labels[order[n_train:n_train + n_val]] = "validation"
@@ -136,6 +145,7 @@ def cross_city_holdout(
     """
     fraction = validate_fraction(fraction, name="fraction", upper=0.5, upper_inclusive=True)
     seed = validate_seed(seed, name="seed")
+    grid = _require_grid(grid)
     if not isinstance(cells, pd.Series):
         raise DataError(
             "cells must be a Series of split labels",
