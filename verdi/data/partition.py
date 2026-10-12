@@ -318,6 +318,18 @@ def make_partition(
 
 def summarise(result: PartitionResult) -> Dict[str, Dict[str, float]]:
     """Cell counts and proportions per split, for reporting."""
+    if not isinstance(result, PartitionResult):
+        raise DataError(
+            "expected a PartitionResult",
+            field="result",
+            value=type(result).__name__,
+        )
+    if not isinstance(result.cells, pd.Series):
+        raise DataError(
+            "PartitionResult.cells must be a Series",
+            field="cells",
+            value=type(result.cells).__name__,
+        )
     counts = result.cells.value_counts().to_dict()
     total = float(len(result.cells))
     out: Dict[str, Dict[str, float]] = {}

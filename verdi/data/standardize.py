@@ -36,8 +36,9 @@ class ZScoreParams:
         """Check that the parameters cover the same columns and are usable.
 
         Raises :class:`DataError` when the two Series index different columns,
-        when a mean is not finite, or when a standard deviation is not finite
-        and strictly positive (dividing by it would produce ``inf``/``NaN``).
+        when an index repeats a column, when a value is non-numeric, when a
+        mean is not finite, or when a standard deviation is not finite and
+        strictly positive (dividing by it would produce ``inf``/``NaN``).
         """
         problems: List[str] = []
         if list(self.mean.index) != list(self.std.index):
