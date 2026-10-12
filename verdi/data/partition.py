@@ -61,6 +61,7 @@ class PartitionResult:
 
 def superblock_index(grid: Grid, block_cells: int = SUPERBLOCK_CELLS) -> pd.DataFrame:
     """Map every cell to its super-block index."""
+    grid = _require_grid(grid)
     block_cells = validate_int(block_cells, name="block_cells", minimum=1)
     rows = []
     for grid_id, _, _ in grid.centres():
@@ -103,6 +104,7 @@ def assign_blocks(
     order = rng.permutation(len(blocks))
     n_train = int(round(fractions[0] * len(blocks)))
     n_val = int(round(fractions[1] * len(blocks)))
+    n_test = len(blocks) - n_train - n_val
     if n_train < 0 or n_val < 0 or n_train + n_val > len(blocks):
         raise DataError(
             "split fractions assign more super-blocks than exist",
