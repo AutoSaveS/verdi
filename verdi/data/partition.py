@@ -174,7 +174,8 @@ def cross_city_holdout(
     if n == 0:
         return pd.Series(False, index=cells.index, name="cross_city_holdout")
     chosen = rng.choice(candidates, size=n, replace=False)
-    return pd.Series(cells.index.isin(chosen), index=cells.index, name="cross_city_holdout")
+    return pd.Series(cells.index.astype(str).isin(chosen), index=cells.index,
+                     name="cross_city_holdout")
 
 
 def validate_partition(
