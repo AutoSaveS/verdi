@@ -333,6 +333,22 @@ def summarise(result: PartitionResult) -> Dict[str, Dict[str, float]]:
             field="cells",
             value=type(result.cells).__name__,
         )
+    if not isinstance(result.holdout, pd.Series):
+        raise DataError(
+            "PartitionResult.holdout must be a Series",
+            field="holdout",
+            value=type(result.holdout).__name__,
+        )
+    if not result.holdout.index.equals(result.cells.index):
+        raise DataError(
+            "PartitionResult.holdout must be indexed like cells",
+            field="holdout",
+        )
+    if result.holdout.index.has_duplicates:
+        raise DataError(
+            "PartitionResult.holdout has duplicate grid ids",
+            field="holdout",
+        )
     counts = result.cells.value_counts().to_dict()
     total = float(len(result.cells))
     out: Dict[str, Dict[str, float]] = {}
