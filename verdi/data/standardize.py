@@ -154,6 +154,12 @@ def _numeric_block(frame: pd.DataFrame, columns: Sequence[str], *,
     problems: List[str] = []
     for column in columns:
         series = frame[column]
+        boolean = series.map(lambda value: isinstance(value, (bool, np.bool_)))
+        if boolean.any():
+            problems.append(
+                f"column {column!r} contains non-numeric value(s): booleans"
+            )
+            continue
         cleaned = series.astype(object).where(series.notna(), np.nan)
         converted = pd.to_numeric(cleaned, errors="coerce").astype(float)
         bad = series.notna() & converted.isna()
