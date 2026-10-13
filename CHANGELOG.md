@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Hardened the data-layer boundaries in `verdi/data/` so malformed inputs raise
+  a structured `DataError` naming the offending field instead of leaking
+  `TypeError`/`ValueError` or silently accepting invalid values:
+  - `grid.py`: non-numeric, scalar and multi-dimensional point coordinates and
+    non-one-dimensional/empty-float cell indices are rejected; `index_of` only
+    divides coordinates that lie inside the grid (upper edge exclusive), so
+    huge finite outside coordinates map to `-1` without integer overflow.
+  - `schema.py`: `validate_table` now rejects missing/blank identifiers,
+    non-string text columns, `partition` labels outside
+    `train`/`validation`/`test`, non-boolean or missing flags, availability
+    flags that disagree with their label column, and numeric values outside the
+    new `RANGE_BOUNDS` table (`R_*`, `completeness`, coverage ratios, clay
+    percentage, non-negative counts/`ndvi_std`); bare-string `required`,
+    `finite` and `unique` arguments are rejected. `write_table` requires a
+    DataFrame, and `read_table` wraps missing files, unreadable inputs and
+    missing `pyarrow` in `DataError`.
+  - `census.py`: duplicate frame columns and invalid `circumference_unit` values
+    are rejected up front; `completeness` rejects bare strings, non-sequences
+    and duplicated requested columns.
+  - `standardize.py`: `ZScoreParams.validate` rejects non-Series parameters,
+    repeated indices, non-numeric and boolean values; `from_frame` rejects
+    non-DataFrame and duplicate-column inputs; `fit`/`transform` reject
+    bare-string column arguments, duplicate frame columns and non-`ZScoreParams`
+    objects; `fit_transform` rejects missing split labels.
+  - `partition.py`: `superblock_index`, `assign_blocks` and `cross_city_holdout`
+    require a `Grid`; `assign_blocks` rejects grids too small to populate all
+    three splits; `cross_city_holdout` rejects missing cell labels;
+    `validate_partition` rejects non-DataFrame/empty blocks, missing block or
+    cell split labels and non-boolean/missing hold-out flags;
+    `summarise` validates its `PartitionResult` argument.
+- New regression tests in `tests/test_data_boundaries.py` covering the grid,
+  schema, census, standardisation and partition boundaries above.
+- Updated `docs/processing.md` and `docs/data_sources.md` with the new guard
+  behaviour and the `RANGE_BOUNDS` table.
+
 ### Added
 
 - `ModelError` in `verdi/errors.py`: the error raised by `verdi.model` when a
