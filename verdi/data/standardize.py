@@ -235,7 +235,7 @@ def transform(frame: pd.DataFrame, params: ZScoreParams,
 def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
                   split: Optional[pd.Series] = None,
                   fit_on: str = "train", *,
-                  allow_nan: bool = False) -> tuple:
+                  allow_nan: bool = False) -> Tuple[pd.DataFrame, ZScoreParams]:
     """Fit on one partition and transform the frame.
 
     ``split`` is a per-row partition label ("train", "validation", "test").
