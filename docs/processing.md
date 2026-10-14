@@ -147,6 +147,12 @@ validate_partition(blocks, result.cells, result.holdout, block_of_cell)
 * `assign_blocks` rejects fractions that do not sum to one or lie outside
   `(0, 1)`, and `superblock_index` requires a positive block size; bad calls
   raise `ConfigError` instead of producing a silently wrong split.
+* `superblock_index`, `assign_blocks` and `cross_city_holdout` require a real
+  `Grid` instance and raise `DataError` for any other object. `assign_blocks`
+  also rejects a grid with too few super-blocks to populate train, validation
+  and test when at least three blocks exist.
+* `cross_city_holdout` rejects cells carrying missing (`None`/`NaN`) split
+  labels before drawing a single hold-out cell.
 * `validate_partition(blocks, cells, holdout=None, block_of_cell=None)` raises
   one `DataError` listing every problem when blocks are assigned more than once
   or carry an unknown label, when a cell is missing a split or carries more
