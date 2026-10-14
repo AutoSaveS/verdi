@@ -72,7 +72,8 @@ geometry_centroids=None)` returns the unified columns `species`, `dbh_cm`,
   must be `"cm"` or `"in"` for every city (validated up front, not only when a
   Paris circumference is converted).
 * `completeness` counts the populated fields of a record and feeds the
-  completeness exclusion below.
+  completeness exclusion below; it rejects a bare string, a non-sequence and
+  duplicated requested columns.
 
 ## Exclusion criteria
 
