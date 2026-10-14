@@ -113,6 +113,8 @@ Contract of `harmonise`:
   `health`, `lat`, `lon` and `city`.
 * An unknown `city` or a missing source field raises
   `verdi.errors.DataError` naming the field, before any column is read.
+* Frames with duplicate column names are rejected, and `circumference_unit`
+  must be `"cm"` or `"in"` regardless of city.
 * Non-numeric, infinite or negative DBH values and coordinates outside their
   WGS84 ranges raise `DataError`.
 * Melbourne records carry no coordinate columns, so `geometry_centroids` — one
@@ -120,8 +122,9 @@ Contract of `harmonise`:
   checked for alignment.
 * `circumference_unit` selects how the Paris circumference is converted by
   `to_db_cm`; `"cm"` is the default.
-* `completeness(frame)` counts the populated fields of a record and feeds the
-  `< 70 %` exclusion rule (`EXCLUDE_MIN_COMPLETENESS`).
+* `completeness(frame, columns=None)` counts the populated fields of a record
+  and feeds the `< 70 %` exclusion rule (`EXCLUDE_MIN_COMPLETENESS`); it rejects
+  unknown columns, a bare string, a non-sequence and duplicated column names.
 
 Health grades are harmonised later by `verdi.labels.harmonise_health`, using
 `HEALTH_GRADES` in `verdi/config.py`: NYC Good / Fair / Poor = 1.0 / 0.6 / 0.2;
