@@ -104,15 +104,20 @@ transform(new_frame, params, columns)          # reuse the saved parameters
   fits on the training partition by default, so validation and test statistics
   do not leak into the transform; `fit_on="all"` (or no split supplied) fits on
   the whole city.
-* `fit` rejects missing columns, duplicated column names and non-finite values,
-  since they would produce `NaN` parameters. Columns with zero spread keep a
-  standard deviation of 1 so the transform stays finite; the caller can spot
-  them from `std == 1` together with a constant column.
-* `transform` requires valid parameters covering every transformed column and
-  rejects non-finite inputs unless `allow_nan=True`, in which case missing
-  values pass through as `NaN`.
-* An unknown `fit_on` or split label, a `split` of the wrong length, or a
-  training partition with no rows raises `DataError`.
+* `fit` rejects missing columns, duplicated requested or frame column names,
+  bare-string column arguments and non-finite values, since they would produce
+  `NaN` parameters. Columns with zero spread keep a standard deviation of 1 so
+  the transform stays finite; the caller can spot them from `std == 1` together
+  with a constant column.
+* `transform` requires a `ZScoreParams` instance with valid parameters covering
+  every transformed column and rejects non-finite inputs unless `allow_nan=True`,
+  in which case missing values pass through as `NaN`.
+* `ZScoreParams.validate` also rejects non-Series parameters, repeated column
+  indices, non-numeric means/standard deviations and booleans; `from_frame`
+  rejects non-DataFrame input and duplicate column labels.
+* An unknown `fit_on` or split label, a `split` of the wrong length, a missing
+  split label (`None`/`NaN`) or a training partition with no rows raises
+  `DataError`.
 * Categorical variables (`dominant_spp_embed`, `soil_type_embed`,
   `land_use_embed`) use learnable embeddings rather than z-scores.
 
