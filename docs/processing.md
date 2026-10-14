@@ -154,12 +154,14 @@ validate_partition(blocks, result.cells, result.holdout, block_of_cell)
 * `cross_city_holdout` rejects cells carrying missing (`None`/`NaN`) split
   labels before drawing a single hold-out cell.
 * `validate_partition(blocks, cells, holdout=None, block_of_cell=None)` raises
-  one `DataError` listing every problem when blocks are assigned more than once
-  or carry an unknown label, when a cell is missing a split or carries more
-  than one, when a cell's split disagrees with its super-block, or when a
-  hold-out cell lies outside the training partition. `make_partition` runs it
-  on every generated split, and `cross_city_holdout` validates the cell labels
-  before drawing anything.
+  one `DataError` listing every problem when blocks are not a DataFrame or are
+  empty, are assigned more than once or carry an unknown or missing label, when
+  a cell is missing a split or carries more than one, when a cell's split
+  disagrees with its super-block, or when a hold-out cell lies outside the
+  training partition. Hold-out flags must be boolean (or `0`/`1`) with no
+  missing entries. `make_partition` runs it on every generated split, and
+  `summarise` validates that it receives a `PartitionResult` with a Series of
+  cell labels.
 * The assignment is deterministic for a given grid, seed and set of fractions;
   `PARTITION_SEED = 20260101` in `verdi/config.py` fixes it.
 
