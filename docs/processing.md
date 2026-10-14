@@ -185,7 +185,7 @@ Schema guards:
 | Function | Behaviour |
 |---|---|
 | `normalise_columns` | Canonicalises names (whitespace, case, documented aliases such as `id` → `grid_id` and `Longitude` → `lon`); rejects two columns that normalise to the same name |
-| `validate_table(table, *, required=("grid_id",), finite=(), allow_nan=True, unique=("grid_id",))` | Missing required columns, duplicated identifiers, non-numeric or non-finite entries, `NaN` in a `finite=` column when `allow_nan=False`, `lon`/`lat` outside `(-180, 180)` / `(-90, 90)` |
+| `validate_table(table, *, required=("grid_id",), finite=(), allow_nan=True, unique=("grid_id",))` | Missing required columns, duplicated/missing/blank identifiers, non-numeric or non-finite entries, `NaN` in a `finite=` column when `allow_nan=False`, `lon`/`lat` outside `(-180, 180)` / `(-90, 90)`, numeric values outside `RANGE_BOUNDS`, non-string text columns, `partition` values outside `train`/`validation`/`test`, non-boolean or missing flags, availability flags that disagree with their label column; bare-string `required`/`finite`/`unique` arguments are rejected |
 | `coerce(table)` | Canonical names, every declared column present with the right dtype, availability flags recomputed from the labels, then `validate_table` |
 | `write_table(table, path, prefer_parquet=True, validate=True)` | Validates before writing; falls back to CSV and says so when `pyarrow` is absent |
 | `read_table(path, validate=True)` | Canonicalises names, rejects unsupported extensions instead of guessing at a format, validates |
