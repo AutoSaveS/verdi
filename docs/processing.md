@@ -35,6 +35,18 @@ dimensions positive integers, and point coordinates finite with matching shapes.
 An out-of-bounds cell index or a mismatched coordinate pair raises `DataError`
 before any counting happens.
 
+Additional boundaries:
+
+* non-numeric or string point coordinates, zero-dimensional inputs and
+  non-one-dimensional cell indices raise `DataError` instead of leaking a
+  `TypeError`/`ValueError` from NumPy;
+* grid dimensions and spacings reject booleans;
+* `cell_id` validates the integer dtype even for empty arrays;
+* `index_of` treats the upper grid edge as outside and only divides coordinates
+  that lie inside the grid, so very large finite coordinates outside the domain
+  map to `-1` without an integer overflow;
+* `assign_points` requires one-dimensional, numeric, shape-matched arrays.
+
 ## Census harmonisation
 
 `verdi.data.census.harmonise(frame, city, circumference_unit="cm",
@@ -56,6 +68,9 @@ geometry_centroids=None)` returns the unified columns `species`, `dbh_cm`,
 * `DataError` is raised before any column is read for an unknown city or a
   missing source field, and for non-numeric, infinite or negative DBH values
   and coordinates outside their WGS84 ranges.
+* Frames with duplicate column names are rejected, and `circumference_unit`
+  must be `"cm"` or `"in"` for every city (validated up front, not only when a
+  Paris circumference is converted).
 * `completeness` counts the populated fields of a record and feeds the
   completeness exclusion below.
 
