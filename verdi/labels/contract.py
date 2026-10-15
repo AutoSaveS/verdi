@@ -58,11 +58,8 @@ def _repeated(index: pd.Index) -> List[object]:
     return list(dict.fromkeys(index[index.duplicated()]))[:5]
 
 
-def resolve_columns(
-    labels: pd.DataFrame,
-    columns: Sequence[str] = LABELS,
-) -> Tuple[str, ...]:
-    """Check that ``labels`` carries ``columns`` and return them as a tuple.
+def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str, ...]:
+    """Validate a sequence of label names and return it as a tuple.
 
     ``columns`` may be any non-empty subset of the label columns, in any order.
     The order is preserved and fixes the summation order of every fusion, so a
