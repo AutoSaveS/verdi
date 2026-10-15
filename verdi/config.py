@@ -1222,3 +1222,96 @@ def _read_json_mapping(location: str) -> Dict[str, object]:
 
 #: Default configuration: the paper values, validated at import time.
 CONFIG = Config()
+
+
+# --------------------------------------------------------------------------
+# Configuration schema (documentation and tooling)
+# --------------------------------------------------------------------------
+
+
+def _json_ready(value: object) -> object:
+    """Convert tuples and mappings to JSON-friendly containers."""
+    if isinstance(value, tuple):
+        return [_json_ready(item) for item in value]
+    if isinstance(value, Mapping):
+        return {str(key): _json_ready(item) for key, item in value.items()}
+    return value
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    """Immutable description of one configuration field.
+
+    ``type`` and ``description`` are documentation; validation always stays in
+    the dataclass that owns the field, so the schema cannot drift from it.
+    """
+
+    name: str
+    type: str
+    default: Any
+    description: str = ""
+
+    def to_dict(self) -> Dict[str, object]:
+        """JSON-ready record of the field (defaults have tuples turned into lists)."""
+        return {
+            "name": self.name,
+            "type": self.type,
+            "default": _json_ready(self.default),
+            "description": self.description,
+        }
+
+
+def _field_specs(klass: type) -> Tuple[FieldSpec, ...]:
+    """Build the :class:`FieldSpec` tuple of a dataclass, in field order."""
+    specs: List[FieldSpec] = []
+    for item in dataclasses.fields(klass):
+        if item.default is not dataclasses.MISSING:
+            default: object = item.default
+        elif item.default_factory is not dataclasses.MISSING:  # type: ignore[misc]
+            default = item.default_factory()
+        else:
+            default = None
+        description = str((item.metadata or {}).get("description", ""))
+        specs.append(FieldSpec(item.name, str(item.type), default, description))
+    return tuple(specs)
+
+
+#: Schema of the top-level :class:`Config` fields.
+CONFIG_SCHEMA: Tuple[FieldSpec, ...] = _field_specs(Config)
+
+#: Schema of each configuration section, keyed by section name.
+SECTION_SCHEMAS: Dict[str, Tuple[FieldSpec, ...]] = {
+    name: _field_specs(klass) for name, klass in _SECTION_TYPES.items()
+}
+
+
+def describe_config(config: Optional[Config] = None) -> Dict[str, object]:
+    """Return the field schema together with the current values as plain data.
+
+    ``config`` defaults to :data:`CONFIG`. Every field record carries its
+    ``name``, declared ``type``, ``default``, ``description`` and current
+    ``value``; tuples are converted to lists so the result is JSON-serialisable.
+    """
+    current = CONFIG if config is None else config
+    if not isinstance(current, Config):
+        raise ConfigError(
+            f"describe_config expects a Config, got {_type_name(current)}",
+            field="config",
+            value=current,
+        )
+    return {
+        "fields": [
+            {**spec.to_dict(), "value": _json_ready(getattr(current, spec.name))}
+            for spec in CONFIG_SCHEMA
+        ],
+        "sections": {
+            name: [
+                {
+                    **spec.to_dict(),
+                    "value": _json_ready(getattr(getattr(current, name), spec.name)),
+                }
+                for spec in specs
+            ]
+            for name, specs in SECTION_SCHEMAS.items()
+        },
+    }
