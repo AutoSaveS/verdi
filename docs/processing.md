@@ -187,8 +187,15 @@ Schema guards:
 | `normalise_columns` | Canonicalises names (whitespace, case, documented aliases such as `id` → `grid_id` and `Longitude` → `lon`); rejects two columns that normalise to the same name |
 | `validate_table(table, *, required=("grid_id",), finite=(), allow_nan=True, unique=("grid_id",))` | Missing required columns, duplicated/missing/blank identifiers, non-numeric or non-finite entries, `NaN` in a `finite=` column when `allow_nan=False`, `lon`/`lat` outside `(-180, 180)` / `(-90, 90)`, numeric values outside `RANGE_BOUNDS`, non-string text columns, `partition` values outside `train`/`validation`/`test`, non-boolean or missing flags, availability flags that disagree with their label column; bare-string `required`/`finite`/`unique` arguments are rejected |
 | `coerce(table)` | Canonical names, every declared column present with the right dtype, availability flags recomputed from the labels, then `validate_table` |
-| `write_table(table, path, prefer_parquet=True, validate=True)` | Validates before writing; falls back to CSV and says so when `pyarrow` is absent |
-| `read_table(path, validate=True)` | Canonicalises names, rejects unsupported extensions instead of guessing at a format, validates |
+| `write_table(table, path, prefer_parquet=True, validate=True)` | Requires a DataFrame and a non-empty path; validates before writing; falls back to CSV and says so when `pyarrow` is absent |
+| `read_table(path, validate=True)` | Canonicalises names, rejects unsupported extensions instead of guessing at a format, wraps missing files, unreadable inputs and missing `pyarrow` in `DataError`, validates |
+
+Numeric range guards (`RANGE_BOUNDS` in `verdi/data/schema.py`) cover
+`R_A`/`R_B`/`R_C`, `completeness`, `canopy_cover_ratio`, `impervious_ratio`,
+`building_coverage` and `sky_view_factor` in `[0, 1]`, `soil_clay_pct` in
+`[0, 100]`, and non-negative `ndvi_std`, `tree_count` and `tree_count_obs`
+(`NaN` remains allowed in sparse columns unless `allow_nan=False` or the column
+is listed in `finite=`).
 
 `scripts/_common.py` wraps `write_table` in an atomic write (temporary file
 next to the destination, renamed into place only on success), so an
