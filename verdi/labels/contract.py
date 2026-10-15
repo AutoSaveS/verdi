@@ -61,9 +61,10 @@ def _repeated(index: pd.Index) -> List[object]:
 def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str, ...]:
     """Validate a sequence of label names and return it as a tuple.
 
-    ``columns`` may be any non-empty subset of the label columns, in any order.
-    The order is preserved and fixes the summation order of every fusion, so a
-    result never depends on dictionary iteration order.
+    A bare string is rejected: iterating it would split ``"R_C"`` into single
+    characters and report three missing columns instead of one mistake. Empty
+    sequences, non-string entries and repeated names are rejected for the same
+    reason: every fusion names each participating label exactly once.
     """
     if not isinstance(labels, pd.DataFrame):
         raise LabelError(
