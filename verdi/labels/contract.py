@@ -66,7 +66,8 @@ def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str
     sequences, non-string entries and repeated names are rejected for the same
     reason: every fusion names each participating label exactly once.
     """
-    if not isinstance(labels, pd.DataFrame):
+    if isinstance(columns, (str, bytes)):
+        shown = columns.decode() if isinstance(columns, bytes) else columns
         raise LabelError(
             "labels must be a pandas DataFrame indexed by grid cell, got "
             f"{type(labels).__name__}",
