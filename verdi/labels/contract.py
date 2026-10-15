@@ -69,9 +69,11 @@ def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str
     if isinstance(columns, (str, bytes)):
         shown = columns.decode() if isinstance(columns, bytes) else columns
         raise LabelError(
-            "labels must be a pandas DataFrame indexed by grid cell, got "
-            f"{type(labels).__name__}",
-            label="labels",
+            f"{what} must be a sequence of label names such as ('R_C',), got the "
+            f"bare string {shown!r}",
+            label=what,
+            value=shown,
+            problems=[f"{what} is a bare string: {shown!r}"],
         )
     resolved = tuple(columns)
     if not resolved:
