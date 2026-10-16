@@ -294,8 +294,6 @@ def combine_learnable_weights(
     whole cell into ``NaN``.
     """
     resolved = resolve_columns(labels, columns)
-    if labels.empty:
-        return _empty_result(labels.index)
     values = validate_labels(labels, resolved)
     available = values.notna().to_numpy(dtype=bool)
     logits = _validate_logits(alpha, labels, resolved, available)
