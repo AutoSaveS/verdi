@@ -105,6 +105,92 @@ def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str
             label=what,
             problems=[f"duplicated label columns: {duplicated}"],
         )
+    return resolved
+
+
+def validate_tolerance(tol: float, *, name: str = "tol") -> float:
+    """Validate a non-negative finite tolerance and return it as a float."""
+    if isinstance(tol, bool) or not isinstance(tol, (int, float, np.integer, np.floating)):
+        raise LabelError(
+            f"{name} must be a real number, got {tol!r}",
+            label=name,
+            value=tol,
+        )
+    value = float(tol)
+    if not math.isfinite(value) or value < 0.0:
+        raise LabelError(
+            f"{name} must be a finite number >= 0, got {tol!r}",
+            label=name,
+            value=tol,
+            problems=[f"invalid tolerance: {tol!r}"],
+        )
+    return value
+
+
+def _resolve_bounds(bounds: Tuple[float, float]) -> Tuple[float, float]:
+    """Validate the inclusive ``(low, high)`` bounds of a label range."""
+    if isinstance(bounds, (str, bytes)):
+        raise LabelError(
+            f"label bounds must be a (low, high) pair, got the bare string {bounds!r}",
+            label="bounds",
+            value=bounds,
+            problems=[f"invalid bounds: {bounds!r}"],
+        )
+    try:
+        pair = tuple(bounds)
+    except TypeError:
+        raise LabelError(
+            f"label bounds must be a (low, high) pair, got {type(bounds).__name__}",
+            label="bounds",
+            problems=[f"bounds is not iterable: {bounds!r}"],
+        ) from None
+    if len(pair) != 2:
+        raise LabelError(
+            f"label bounds must hold exactly two numbers (low, high), got {pair!r}",
+            label="bounds",
+            value=bounds,
+            problems=[f"invalid bounds: {pair!r}"],
+        )
+    numbers: List[float] = []
+    for raw in pair:
+        if isinstance(raw, bool) or not isinstance(raw, (int, float, np.integer, np.floating)):
+            raise LabelError(
+                f"label bounds must be real numbers, got {raw!r}",
+                label="bounds",
+                value=raw,
+                problems=[f"non-numeric bound: {raw!r}"],
+            )
+        numbers.append(float(raw))
+    low, high = numbers
+    if not (math.isfinite(low) and math.isfinite(high)) or low > high:
+        raise LabelError(
+            f"label bounds must be finite with low <= high, got ({low!r}, {high!r})",
+            label="bounds",
+            value=bounds,
+            problems=[f"invalid bounds: ({low!r}, {high!r})"],
+        )
+    return low, high
+
+
+def resolve_columns(
+    labels: pd.DataFrame,
+    columns: Sequence[str] = LABELS,
+) -> Tuple[str, ...]:
+    """Check that ``labels`` carries ``columns`` and return them as a tuple.
+
+    ``columns`` may be any non-empty subset of the label columns, in any order.
+    The order is preserved and fixes the summation order of every fusion, so a
+    result never depends on dictionary iteration order. A bare string, empty
+    sequence, repeated label or non-string entry is rejected before the frame is
+    inspected.
+    """
+    resolved = resolve_names(columns)
+    if not isinstance(labels, pd.DataFrame):
+        raise LabelError(
+            "labels must be a pandas DataFrame indexed by grid cell, got "
+            f"{type(labels).__name__}",
+            label="labels",
+        )
     missing = [c for c in resolved if c not in labels.columns]
     if missing:
         raise LabelError(
