@@ -87,8 +87,15 @@ def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str
         raise LabelError(
             "at least one label column is required; pass columns=('R_C',) to fuse "
             "a single label",
-            label="columns",
-            problems=["columns must name at least one label"],
+            label=what,
+            problems=[f"{what} must name at least one label"],
+        )
+    invalid = [name for name in resolved if not isinstance(name, str) or not name.strip()]
+    if invalid:
+        raise LabelError(
+            f"{what} must contain non-empty label names, got {invalid!r}",
+            label=what,
+            problems=[f"invalid label names: {invalid!r}"],
         )
     duplicated = sorted({c for c in resolved if resolved.count(c) > 1})
     if duplicated:
