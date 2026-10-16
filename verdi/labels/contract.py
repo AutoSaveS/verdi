@@ -355,6 +355,7 @@ def validate_weights(
     a finite non-negative number; a negative tolerance would reject even an
     exactly unit-sum vector.
     """
+    tol = validate_tolerance(tol)
     if not isinstance(weights, Mapping):
         raise LabelError(
             "weights must be a mapping from label name to number, got "
