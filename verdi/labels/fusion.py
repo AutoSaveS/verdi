@@ -39,6 +39,7 @@ from .contract import (
     normalise_weights,
     resolve_columns,
     validate_labels,
+    validate_tolerance,
     validate_weights,
 )
 
