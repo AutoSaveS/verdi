@@ -297,6 +297,8 @@ def combine_learnable_weights(
     values = validate_labels(labels, resolved)
     available = values.notna().to_numpy(dtype=bool)
     logits = _validate_logits(alpha, labels, resolved, available)
+    if labels.empty:
+        return _empty_result(labels.index)
     # A missing label must not enter the softmax: leaving it in would let an
     # unavailable label take weight away from the ones that are present.
     masked = np.where(available, logits, -np.inf)
