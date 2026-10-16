@@ -222,7 +222,17 @@ def check_label_range(
     Infinite values are rejected as out of range, because a label is a bounded
     score and ``inf`` cannot be imputed away.
     """
-    low, high = float(bounds[0]), float(bounds[1])
+    low, high = _resolve_bounds(bounds)
+    if (
+        isinstance(max_reported, bool)
+        or not isinstance(max_reported, (int, np.integer))
+        or max_reported < 1
+    ):
+        raise LabelError(
+            f"max_reported must be an integer >= 1, got {max_reported!r}",
+            label="max_reported",
+            value=max_reported,
+        )
     problems: List[str] = []
     for column in columns:
         series = values[column].astype(float)
