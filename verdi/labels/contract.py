@@ -102,7 +102,7 @@ def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str
         raise LabelError(
             f"label columns {duplicated} are listed more than once; a label may take "
             "part in a fusion at most once",
-            label="columns",
+            label=what,
             problems=[f"duplicated label columns: {duplicated}"],
         )
     missing = [c for c in resolved if c not in labels.columns]
