@@ -300,6 +300,13 @@ def ensure_label_series(
     when one is supplied (cells that received no value become ``NaN``), holding
     no repeated cell and no value outside ``bounds``.
     """
+    if not isinstance(name, str) or not name.strip():
+        raise LabelError(
+            f"a label series needs a non-empty name, got {name!r}",
+            label="name",
+            value=name,
+            problems=[f"invalid label name: {name!r}"],
+        )
     series = values if isinstance(values, pd.Series) else pd.Series(values)
     if not _is_numeric(series):
         raise LabelError(
