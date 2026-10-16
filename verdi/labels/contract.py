@@ -351,7 +351,9 @@ def validate_weights(
     holds finite non-negative numbers and has a positive total; otherwise the
     weighted mean is undefined for at least one cell. With
     ``require_unit_sum`` the total must also equal one within ``tol``, which is
-    the form Supplementary Table S11 strategy S1 is written in.
+    the form Supplementary Table S11 strategy S1 is written in. ``tol`` must be
+    a finite non-negative number; a negative tolerance would reject even an
+    exactly unit-sum vector.
     """
     if not isinstance(weights, Mapping):
         raise LabelError(
