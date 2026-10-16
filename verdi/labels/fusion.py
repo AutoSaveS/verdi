@@ -134,6 +134,9 @@ def combine_availability_weighted(
     of positive weight remains, the cell is ``NaN``.
     """
     resolved = resolve_columns(labels, columns)
+    scores = (
+        _validate_quality(quality, labels, resolved) if quality is not None else None
+    )
     if labels.empty:
         return _empty_result(labels.index)
     values = validate_labels(labels, resolved)
