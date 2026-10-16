@@ -362,7 +362,7 @@ def validate_weights(
             f"{type(weights).__name__}",
             label="weights",
         )
-    resolved = tuple(columns)
+    resolved = resolve_names(columns)
     missing = [c for c in resolved if c not in weights]
     unknown = [key for key in weights if key not in resolved]
     problems: List[str] = []
