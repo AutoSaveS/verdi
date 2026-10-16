@@ -331,6 +331,8 @@ def ensure_label_series(
                 problems=[f"repeated cells: {repeated}"],
             )
         numeric = numeric.reindex(index)
+    if numeric.index.name is None:
+        numeric.index.name = INDEX_NAME
     check_label_range(numeric.to_frame(name=name), [name], bounds=bounds)
     numeric.name = name
     return numeric.astype(float)
