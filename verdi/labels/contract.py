@@ -75,7 +75,14 @@ def resolve_names(columns: Sequence[str], *, what: str = "columns") -> Tuple[str
             value=shown,
             problems=[f"{what} is a bare string: {shown!r}"],
         )
-    resolved = tuple(columns)
+    try:
+        resolved = tuple(columns)
+    except TypeError:
+        raise LabelError(
+            f"{what} must be a sequence of label names, got {type(columns).__name__}",
+            label=what,
+            problems=[f"{what} is not iterable"],
+        ) from None
     if not resolved:
         raise LabelError(
             "at least one label column is required; pass columns=('R_C',) to fuse "
