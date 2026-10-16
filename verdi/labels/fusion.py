@@ -141,8 +141,7 @@ def combine_availability_weighted(
         return _empty_result(labels.index)
     values = validate_labels(labels, resolved)
     weights = values.notna().astype(float)
-    if quality is not None:
-        scores = _validate_quality(quality, labels, resolved)
+    if scores is not None:
         weights = weights.mul(scores[list(resolved)].fillna(0.0), axis=1)
     numerator = (values.fillna(0.0) * weights).sum(axis=1)
     denominator = weights.sum(axis=1)
