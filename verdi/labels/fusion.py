@@ -341,6 +341,7 @@ def fuse(
     An unknown strategy, an argument the strategy does not use, or a missing
     argument it does need raises :class:`LabelError` listing what was expected.
     """
+    tol = validate_tolerance(tol)
     if strategy not in FUSE_STRATEGIES:
         raise LabelError(
             f"unknown fusion strategy {strategy!r}; choose one of {list(FUSE_STRATEGIES)}",
