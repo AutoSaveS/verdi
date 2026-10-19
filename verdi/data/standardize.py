@@ -240,9 +240,9 @@ def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
 
     ``split`` is a per-row partition label ("train", "validation", "test").
     With ``fit_on="all"`` (or no split supplied) the parameters come from
-    every row. An unknown ``fit_on`` label, a ``split`` whose length does not
-    match the frame, unknown split labels or an empty fitting partition all
-    raise :class:`DataError`.
+    every row. An unknown ``fit_on`` label, a scalar or non-1D ``split``, a
+    ``split`` whose length does not match the frame, unknown split labels or
+    an empty fitting partition all raise :class:`DataError`.
     """
     if fit_on not in SPLIT_LABELS + ("all",):
         raise DataError(
