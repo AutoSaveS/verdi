@@ -1,10 +1,10 @@
 """Tensor and scalar contracts shared by the VERDI model stages.
 
 Every helper raises :class:`verdi.errors.ModelError` naming the stage, the
-offending argument and the observed shape or value. The stages call them
-before computation so a malformed batch, an empty valid-pixel set or a
-non-finite input fails deterministically instead of silently producing NaN
-losses later.
+offending argument and the observed shape, dtype, device or value. The stages
+call them before computation so a malformed batch, an empty valid-pixel set, a
+mixed-precision or cross-device tensor, or a non-finite input fails
+deterministically instead of silently producing NaN losses later.
 """
 
 from __future__ import annotations
@@ -105,6 +105,130 @@ def require_same_shape(
     return left, right
 
 
+def require_dtype(
+    value: object,
+    *,
+    name: str,
+    stage: str,
+    dtype: object = None,
+    floating: bool = False,
+) -> torch.Tensor:
+    """Return ``value`` after checking its dtype.
+
+    ``floating=True`` rejects integer, boolean and complex tensors; ``dtype``
+    accepts either one :class:`torch.dtype` or a sequence of allowed dtypes.
+    The check runs before any arithmetic so a mixed-precision handoff fails
+    with a named :class:`ModelError` instead of a runtime broadcast error.
+    """
+    tensor = require_tensor(value, name=name, stage=stage)
+    if floating and not tensor.is_floating_point():
+        raise ModelError(
+            f"{name} must be a floating-point tensor, got dtype {tensor.dtype}",
+            stage=stage,
+            field=name,
+            value=str(tensor.dtype),
+        )
+    if dtype is not None:
+        if isinstance(dtype, torch.dtype):
+            allowed = (dtype,)
+        elif isinstance(dtype, str):
+            resolved = getattr(torch, dtype, None)
+            if not isinstance(resolved, torch.dtype):
+                raise ModelError(
+                    f"dtype must be a torch.dtype or its name, got {dtype!r}",
+                    stage=stage,
+                    field=name,
+                    value=dtype,
+                )
+            allowed = (resolved,)
+        else:
+            allowed = tuple(dtype)
+        if tensor.dtype not in allowed:
+            expected = " or ".join(str(item) for item in allowed)
+            raise ModelError(
+                f"{name} must have dtype {expected}, got {tensor.dtype}",
+                stage=stage,
+                field=name,
+                value=str(tensor.dtype),
+            )
+    return tensor
+
+
+def require_floating(value: object, *, name: str, stage: str) -> torch.Tensor:
+    """Return ``value`` if it is a floating-point tensor."""
+    return require_dtype(value, name=name, stage=stage, floating=True)
+
+
+def require_device(
+    value: object,
+    *,
+    name: str,
+    stage: str,
+    device: object = None,
+) -> torch.Tensor:
+    """Return ``value`` after checking it lives on ``device``.
+
+    When ``device`` is omitted the tensor is only checked to be a tensor.
+    Passing a model parameter's device catches a CPU batch handed to a GPU
+    model (and vice versa) before the first matrix multiplication.
+    """
+    tensor = require_tensor(value, name=name, stage=stage)
+    if device is not None:
+        expected = torch.device(device)
+        if tensor.device != expected:
+            raise ModelError(
+                f"{name} must be on device {expected}, got {tensor.device}",
+                stage=stage,
+                field=name,
+                value=str(tensor.device),
+            )
+    return tensor
+
+
+def require_same_dtype(
+    a: object,
+    aname: str,
+    b: object,
+    bname: str,
+    *,
+    stage: str,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Return ``a, b`` after checking that both tensors share one dtype."""
+    left = require_tensor(a, name=aname, stage=stage)
+    right = require_tensor(b, name=bname, stage=stage)
+    if left.dtype != right.dtype:
+        raise ModelError(
+            f"{bname} must have dtype {left.dtype} to match {aname}, "
+            f"got {right.dtype}",
+            stage=stage,
+            field=bname,
+            value=str(right.dtype),
+        )
+    return left, right
+
+
+def require_same_device(
+    a: object,
+    aname: str,
+    b: object,
+    bname: str,
+    *,
+    stage: str,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Return ``a, b`` after checking that both tensors live on one device."""
+    left = require_tensor(a, name=aname, stage=stage)
+    right = require_tensor(b, name=bname, stage=stage)
+    if left.device != right.device:
+        raise ModelError(
+            f"{bname} must be on device {left.device} to match {aname}, "
+            f"got {right.device}",
+            stage=stage,
+            field=bname,
+            value=str(right.device),
+        )
+    return left, right
+
+
 def require_batch(
     value: object,
     *,
@@ -133,6 +257,13 @@ def require_batch(
 def require_finite(value: object, *, name: str, stage: str) -> torch.Tensor:
     """Return ``value`` as a tensor whose floating entries are all finite."""
     tensor = require_tensor(value, name=name, stage=stage)
+    if tensor.is_meta:
+        raise ModelError(
+            f"{name} is on the meta device and carries no values",
+            stage=stage,
+            field=name,
+            value=str(tensor.device),
+        )
     if tensor.is_floating_point() or tensor.is_complex():
         if not bool(torch.isfinite(tensor).all()):
             raise ModelError(
@@ -145,8 +276,15 @@ def require_finite(value: object, *, name: str, stage: str) -> torch.Tensor:
 
 
 def require_finite_loss(value: object, *, name: str, stage: str) -> torch.Tensor:
-    """Return a loss tensor, raising when any entry is NaN or infinite."""
-    tensor = require_tensor(value, name=name, stage=stage)
+    """Return a floating loss tensor, raising when any entry is NaN or infinite."""
+    tensor = require_floating(value, name=name, stage=stage)
+    if tensor.is_meta:
+        raise ModelError(
+            f"{name} is on the meta device and carries no loss value",
+            stage=stage,
+            field=name,
+            value=str(tensor.device),
+        )
     if not bool(torch.isfinite(tensor).all()):
         location = tuple(tensor.shape) if tensor.ndim else None
         raise ModelError(
