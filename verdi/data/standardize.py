@@ -254,14 +254,15 @@ def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
     if split is None or fit_on == "all":
         params = fit(frame, columns)
     else:
-        labels = split if isinstance(split, pd.Series) else pd.Series(
-            np.asarray(split), index=frame.index
-        )
-        if len(labels) != len(frame):
-            raise DataError(
-                "split labels must have one entry per row",
-                field="split",
-                value=f"{len(labels)} label(s) for {len(frame)} row(s)",
+        if isinstance(split, pd.Series):
+            if len(split) != len(frame):
+                raise DataError(
+                    "split labels must have one entry per row",
+                    field="split",
+                    value=f"{len(split)} label(s) for {len(frame)} row(s)",
+                )
+            labels = split if split.index.equals(frame.index) else pd.Series(
+                split.to_numpy(), index=frame.index
             )
         if not labels.index.equals(frame.index):
             labels = pd.Series(labels.to_numpy(), index=frame.index)
