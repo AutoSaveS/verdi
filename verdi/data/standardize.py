@@ -264,8 +264,34 @@ def fit_transform(frame: pd.DataFrame, columns: Sequence[str],
             labels = split if split.index.equals(frame.index) else pd.Series(
                 split.to_numpy(), index=frame.index
             )
-        if not labels.index.equals(frame.index):
-            labels = pd.Series(labels.to_numpy(), index=frame.index)
+        else:
+            if isinstance(split, (str, bytes)):
+                raise DataError(
+                    "split must be a one-dimensional sequence of labels",
+                    field="split",
+                    value=split,
+                )
+            try:
+                raw = np.asarray(split, dtype=object)
+            except (TypeError, ValueError) as error:
+                raise DataError(
+                    "split must be a one-dimensional sequence of labels",
+                    field="split",
+                    value=type(split).__name__,
+                ) from error
+            if raw.ndim != 1:
+                raise DataError(
+                    "split must be one-dimensional",
+                    field="split",
+                    value=raw.shape,
+                )
+            if raw.shape[0] != len(frame):
+                raise DataError(
+                    "split labels must have one entry per row",
+                    field="split",
+                    value=f"{raw.shape[0]} label(s) for {len(frame)} row(s)",
+                )
+            labels = pd.Series(raw, index=frame.index)
         unknown = sorted(
             str(label) for label in set(labels.dropna().unique()) - set(SPLIT_LABELS)
         )
