@@ -816,3 +816,37 @@ def test_harmonise_reads_a_census_from_the_temp_data_dir(temp_data_dir):
     assert out["dbh_cm"].tolist() == pytest.approx([25.4, 50.8])
     assert out["health"].tolist() == pytest.approx([1.0, 0.2])
     assert set(out["city"]) == {"nyc"}
+
+
+# --- standardisation / partition determinism regressions -------------------
+
+def test_standardize_rejects_boolean_numeric_columns():
+    frame = pd.DataFrame({"a": [True, False]})
+    with pytest.raises(DataError, match="numeric"):
+        fit(frame, ["a"])
+
+
+def test_fit_transform_rejects_scalar_and_misshaped_split():
+    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
+    with pytest.raises(DataError, match="split"):
+        fit_transform(frame, ["a"], split=1)  # type: ignore[arg-type]
+    with pytest.raises(DataError, match="one entry per row"):
+        fit_transform(frame, ["a"], split=np.array(["train", "test"]))
+    with pytest.raises(DataError, match="split"):
+        fit_transform(frame, ["a"], split="train")
+    out, params = fit_transform(frame, ["a"], split=np.array(["train", "test", "test"]))
+    assert list(out.columns) == ["a"]
+    assert params.mean["a"] == pytest.approx(1.0)
+
+
+def test_partition_is_deterministic_and_row_order_independent():
+    grid = grid_from_extent((0.5, 0.5), delta_m=100.0)
+    first = make_partition(grid, seed=7)
+    second = make_partition(grid, seed=7)
+    assert first.cells.equals(second.cells)
+    assert first.holdout.equals(second.holdout)
+    assert first.blocks.equals(second.blocks)
+
+    shuffled = first.cells.sample(frac=1.0, random_state=3)
+    holdout = cross_city_holdout(grid, shuffled, seed=7)
+    assert set(holdout.index[holdout]) == set(first.holdout.index[first.holdout])
