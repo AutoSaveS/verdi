@@ -345,3 +345,64 @@ def test_make_partition_and_summarise_reject_wrong_types():
     )
     with pytest.raises(DataError, match="Series"):
         summarise(bad)
+
+
+# --- additional boundary regressions ---------------------------------------
+
+def test_grid_index_of_rejects_extent_overflow():
+    grid = Grid(x_min=0.0, y_min=0.0, n_x=10**400, n_y=1, delta_m=1.0)
+    with pytest.raises(DataError, match="overflow"):
+        grid.index_of(np.array([0.5]), np.array([0.5]))
+
+
+def test_assign_points_empty_returns_typed_empty_frame():
+    grid = grid_from_extent((0.1, 0.1), delta_m=100.0)
+    out = assign_points(grid, np.array([], dtype=float), np.array([], dtype=float))
+    assert out.empty
+    assert list(out.columns) == ["grid_id", "ix", "iy"]
+
+
+def test_harmonise_empty_frame_and_boolean_dbh_rejected():
+    empty = pd.DataFrame(columns=["spc_latin", "tree_dbh", "health", "lat", "lon"])
+    out = harmonise(empty, "nyc")
+    assert out.empty
+    assert list(out.columns) == [
+        "species", "dbh_cm", "health_grade", "health", "lat", "lon", "city",
+    ]
+    with pytest.raises(DataError, match="numeric"):
+        harmonise(_nyc_census(tree_dbh=[True, False]), "nyc")
+
+
+def test_completeness_rejects_duplicate_frame_columns():
+    frame = pd.concat(
+        [pd.DataFrame({"a": [1.0]}), pd.DataFrame({"a": [2.0]})], axis=1
+    )
+    with pytest.raises(DataError, match="duplicate"):
+        completeness(frame, ["a"])
+
+
+def test_validate_table_rejects_non_string_or_duplicate_sequence_entries():
+    table = pd.DataFrame({"grid_id": ["a", "b"]})
+    with pytest.raises(DataError, match="string"):
+        validate_table(table, required=[1])
+    with pytest.raises(DataError, match="duplicate"):
+        validate_table(table, finite=["x_utm", "x_utm"])
+
+
+def test_write_table_wraps_path_errors(tmp_path):
+    table = pd.DataFrame({"grid_id": ["a"]})
+    with pytest.raises(DataError, match="write"):
+        write_table(table, str(tmp_path), prefer_parquet=False, validate=False)
+
+
+def test_summarise_rejects_holdout_misaligned_with_cells():
+    grid = grid_from_extent((0.2, 0.2), delta_m=100.0)
+    result = make_partition(grid, seed=11)
+    bad = PartitionResult(
+        blocks=result.blocks,
+        cells=result.cells,
+        holdout=result.holdout.iloc[::-1],
+        seed=result.seed,
+    )
+    with pytest.raises(DataError, match="holdout"):
+        summarise(bad)
