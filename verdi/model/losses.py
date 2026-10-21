@@ -91,10 +91,17 @@ def _validate_gaussian_factors(
     """Check the ``(B, K)`` Gaussian factor tensors share shapes and are finite."""
     mu = require_shape(mu, name="mu", stage=stage, ndim=2)
     _, log_var = require_same_shape(mu, "mu", log_var, "log_var", stage=stage)
+    require_floating(mu, name="mu", stage=stage)
+    require_floating(log_var, name="log_var", stage=stage)
+    require_same_dtype(mu, "mu", log_var, "log_var", stage=stage)
+    require_same_device(mu, "mu", log_var, "log_var", stage=stage)
     require_finite(mu, name="mu", stage=stage)
     require_finite(log_var, name="log_var", stage=stage)
     if z is not None:
         _, z = require_same_shape(mu, "mu", z, "z", stage=stage)
+        require_floating(z, name="z", stage=stage)
+        require_same_dtype(mu, "mu", z, "z", stage=stage)
+        require_same_device(mu, "mu", z, "z", stage=stage)
         require_finite(z, name="z", stage=stage)
     return mu, log_var, z
 
@@ -155,15 +162,20 @@ def weak_supervision_align(z: torch.Tensor, pairs_i: torch.Tensor,
     unless ``allow_empty`` is set, so a mis-wired weak-supervision batch does
     not silently contribute zero.
     """
-    z = require_shape(z, name="z", stage="loss", ndim=2)
-    require_finite(z, name="z", stage="loss")
-    pairs_i = require_integer_tensor(pairs_i, name="pairs_i", stage="loss", ndim=1)
-    pairs_j = require_integer_tensor(pairs_j, name="pairs_j", stage="loss", ndim=1)
+    stage = "loss"
+    allow_empty = _require_flag(allow_empty, name="allow_empty", stage=stage)
+    z = require_shape(z, name="z", stage=stage, ndim=2)
+    require_floating(z, name="z", stage=stage)
+    require_finite(z, name="z", stage=stage)
+    pairs_i = require_integer_tensor(pairs_i, name="pairs_i", stage=stage, ndim=1)
+    pairs_j = require_integer_tensor(pairs_j, name="pairs_j", stage=stage, ndim=1)
+    require_device(pairs_i, name="pairs_i", stage=stage, device=z.device)
+    require_device(pairs_j, name="pairs_j", stage=stage, device=z.device)
     if pairs_i.shape != pairs_j.shape:
         raise ModelError(
             f"pairs_j must match pairs_i length {pairs_i.shape[0]}, "
             f"got {pairs_j.shape[0]}",
-            stage="loss",
+            stage=stage,
             field="pairs_j",
             value=tuple(pairs_j.shape),
         )
