@@ -37,15 +37,33 @@ import torch.nn.functional as F
 from ..errors import ModelError
 from .contracts import (
     require_batch,
+    require_device,
     require_finite,
     require_finite_loss,
+    require_floating,
     require_integer_tensor,
     require_real,
+    require_same_device,
+    require_same_dtype,
     require_same_shape,
     require_shape,
     require_tensor,
     require_unit_interval,
 )
+
+
+def _require_aligned(
+    tensors: Tuple[Tuple[str, torch.Tensor], ...],
+    *,
+    stage: str,
+) -> None:
+    """Require floating tensors that share one dtype and one device."""
+    first_name, first = tensors[0]
+    require_floating(first, name=first_name, stage=stage)
+    for name, tensor in tensors[1:]:
+        require_floating(tensor, name=name, stage=stage)
+        require_same_dtype(first, first_name, tensor, name, stage=stage)
+        require_same_device(first, first_name, tensor, name, stage=stage)
 
 
 def _require_weight(value: object, *, name: str, stage: str) -> float:
