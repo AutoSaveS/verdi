@@ -185,7 +185,7 @@ def weak_supervision_align(z: torch.Tensor, pairs_i: torch.Tensor,
         raise ModelError(
             "weak-supervision pairs must select at least one pair; pass "
             "pairs=None (or allow_empty=True) when no pairs are available",
-            stage="loss",
+            stage=stage,
             field="pairs_i",
             value=tuple(pairs_i.shape),
         )
@@ -211,6 +211,8 @@ def _resilience_mse(
     *,
     batch_size: int,
     stage: str,
+    reference: Optional[torch.Tensor] = None,
+    reference_name: str = "z",
 ) -> Optional[torch.Tensor]:
     """Validate the resilience target/prediction handoff and return its MSE."""
     if r_star is None and r_hat is None:
@@ -233,9 +235,19 @@ def _resilience_mse(
             field="r_hat",
             value=tuple(r_hat.shape),
         )
+    require_floating(r_star, name="r_star", stage=stage)
+    require_floating(r_hat, name="r_hat", stage=stage)
+    require_same_dtype(r_star, "r_star", r_hat, "r_hat", stage=stage)
+    require_same_device(r_star, "r_star", r_hat, "r_hat", stage=stage)
+    if reference is not None:
+        require_same_dtype(reference, reference_name, r_star, "r_star", stage=stage)
+        require_same_device(reference, reference_name, r_star, "r_star", stage=stage)
+        require_same_dtype(reference, reference_name, r_hat, "r_hat", stage=stage)
+        require_same_device(reference, reference_name, r_hat, "r_hat", stage=stage)
     require_finite(r_star, name="r_star", stage=stage)
     require_finite(r_hat, name="r_hat", stage=stage)
-    return F.mse_loss(r_hat.reshape(-1), r_star)
+    loss = F.mse_loss(r_hat.reshape(-1), r_star)
+    return require_finite_loss(loss, name="resilience", stage=stage)
 
 
 class StageOneLoss(nn.Module):
