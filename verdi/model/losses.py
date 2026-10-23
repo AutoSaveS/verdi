@@ -286,13 +286,18 @@ class StageOneLoss(nn.Module):
         e = require_same_shape(e, "e", e_hat, "e_hat", stage=stage)[0]
         batch_size = v.shape[0]
         require_batch(e, name="e", stage=stage, batch_size=batch_size)
-        for name, tensor in (("v", v), ("v_hat", v_hat), ("e", e), ("e_hat", e_hat)):
-            require_finite(tensor, name=name, stage=stage)
 
         mu, log_var, z = _validate_gaussian_factors(mu, log_var, z=z, stage=stage)
         require_batch(mu, name="mu", stage=stage, batch_size=batch_size)
         require_batch(log_var, name="log_var", stage=stage, batch_size=batch_size)
         require_batch(z, name="z", stage=stage, batch_size=batch_size)
+        _require_aligned(
+            (("v", v), ("v_hat", v_hat), ("e", e), ("e_hat", e_hat),
+             ("mu", mu), ("log_var", log_var), ("z", z)),
+            stage=stage,
+        )
+        for name, tensor in (("v", v), ("v_hat", v_hat), ("e", e), ("e_hat", e_hat)):
+            require_finite(tensor, name=name, stage=stage)
 
         reconstruction = F.mse_loss(v_hat, v) + F.mse_loss(e_hat, e)
         require_finite_loss(reconstruction, name="reconstruction", stage=stage)
@@ -315,7 +320,10 @@ class StageOneLoss(nn.Module):
             align = z.new_zeros(())
         require_finite_loss(align, name="alignment", stage=stage)
 
-        resilience = _resilience_mse(r_star, r_hat, batch_size=batch_size, stage=stage)
+        resilience = _resilience_mse(
+            r_star, r_hat, batch_size=batch_size, stage=stage,
+            reference=z, reference_name="z",
+        )
         if resilience is None:
             resilience = z.new_zeros(())
         require_finite_loss(resilience, name="resilience", stage=stage)
@@ -344,6 +352,7 @@ def masked_sensor_loss(x: torch.Tensor, x_hat: torch.Tensor, mask: torch.Tensor,
     instead of contributing a silent zero.
     """
     stage = "stage2"
+    allow_empty = _require_flag(allow_empty, name="allow_empty", stage=stage)
     x = require_shape(x, name="x", stage=stage, min_batch=1)
     x = require_same_shape(x, "x", x_hat, "x_hat", stage=stage)[0]
     require_finite(x, name="x", stage=stage)
