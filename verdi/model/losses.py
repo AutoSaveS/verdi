@@ -466,8 +466,21 @@ class StageTwoLoss(nn.Module):
             _, z_sens = require_same_shape(z_gt, "z_gt", z_sens, "z_sens", stage=stage)
             require_batch(z_gt, name="z_gt", stage=stage, batch_size=batch_size)
             require_batch(z_sens, name="z_sens", stage=stage, batch_size=batch_size)
+            require_floating(z_gt, name="z_gt", stage=stage)
+            require_floating(z_sens, name="z_sens", stage=stage)
+            require_same_dtype(z_gt, "z_gt", z_sens, "z_sens", stage=stage)
+            require_same_device(z_gt, "z_gt", z_sens, "z_sens", stage=stage)
+            require_same_dtype(v, "v", z_gt, "z_gt", stage=stage)
+            require_same_device(v, "v", z_gt, "z_gt", stage=stage)
+            require_same_dtype(v, "v", z_sens, "z_sens", stage=stage)
+            require_same_device(v, "v", z_sens, "z_sens", stage=stage)
             require_finite(z_gt, name="z_gt", stage=stage)
             require_finite(z_sens, name="z_sens", stage=stage)
+        for name, tensor in (
+            ("v", v), ("v_mu", v_mu), ("v_log_var", v_log_var),
+            ("e", e), ("e_mu", e_mu), ("e_log_var", e_log_var),
+        ):
+            require_finite(tensor, name=name, stage=stage)
 
         if self.use_gaussian_nll:
             state = gaussian_nll(v, v_mu, v_log_var) + gaussian_nll(e, e_mu, e_log_var)
@@ -481,7 +494,10 @@ class StageTwoLoss(nn.Module):
             consistency = state.new_zeros(())
         require_finite_loss(consistency, name="latent_consistency", stage=stage)
 
-        resilience = _resilience_mse(r_star, r_hat, batch_size=batch_size, stage=stage)
+        resilience = _resilience_mse(
+            r_star, r_hat, batch_size=batch_size, stage=stage,
+            reference=v, reference_name="v",
+        )
         if resilience is None:
             resilience = state.new_zeros(())
         require_finite_loss(resilience, name="resilience", stage=stage)
@@ -510,6 +526,10 @@ class CrossStageConsistency(nn.Module):
         z_world, z_sensor = require_same_shape(
             z_world, "z_world", z_sensor, "z_sensor", stage="e2e", ndim=2
         )
+        require_floating(z_world, name="z_world", stage="e2e")
+        require_floating(z_sensor, name="z_sensor", stage="e2e")
+        require_same_dtype(z_world, "z_world", z_sensor, "z_sensor", stage="e2e")
+        require_same_device(z_world, "z_world", z_sensor, "z_sensor", stage="e2e")
         require_finite(z_world, name="z_world", stage="e2e")
         require_finite(z_sensor, name="z_sensor", stage="e2e")
         loss = self.eta * F.mse_loss(z_sensor, z_world)
