@@ -574,12 +574,16 @@ def end_to_end_loss(loss_s1: torch.Tensor, loss_s2: torch.Tensor,
                     weights: Tuple[float, float, float] = (0.4, 0.4, 0.2)) -> torch.Tensor:
     """lambda_1 L_S1 + lambda_2 L_S2 + lambda_3 L_cons with the 0.4/0.4/0.2 weights."""
     w1, w2, w3 = _validate_e2e_weights(weights)
-    loss_s1 = require_tensor(loss_s1, name="loss_s1", stage="e2e")
-    loss_s1, loss_s2 = require_same_shape(
+    loss_s1 = require_shape(loss_s1, name="loss_s1", stage="e2e", ndim=0, min_batch=0)
+    _, loss_s2 = require_same_shape(
         loss_s1, "loss_s1", loss_s2, "loss_s2", stage="e2e", min_batch=0
     )
     _, loss_cons = require_same_shape(
         loss_s1, "loss_s1", loss_cons, "loss_cons", stage="e2e", min_batch=0
+    )
+    _require_aligned(
+        (("loss_s1", loss_s1), ("loss_s2", loss_s2), ("loss_cons", loss_cons)),
+        stage="e2e",
     )
     require_finite_loss(loss_s1, name="loss_s1", stage="e2e")
     require_finite_loss(loss_s2, name="loss_s2", stage="e2e")

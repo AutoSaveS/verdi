@@ -27,7 +27,11 @@ from ..config import LATENT_FACTORS, Stage1Config
 from ..errors import ModelError
 from .contracts import (
     require_batch,
+    require_device,
+    require_dtype,
     require_finite,
+    require_floating,
+    require_integer_tensor,
     require_positive_int,
     require_real,
     require_same_shape,
