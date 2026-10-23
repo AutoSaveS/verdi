@@ -355,6 +355,10 @@ def masked_sensor_loss(x: torch.Tensor, x_hat: torch.Tensor, mask: torch.Tensor,
     allow_empty = _require_flag(allow_empty, name="allow_empty", stage=stage)
     x = require_shape(x, name="x", stage=stage, min_batch=1)
     x = require_same_shape(x, "x", x_hat, "x_hat", stage=stage)[0]
+    require_floating(x, name="x", stage=stage)
+    require_floating(x_hat, name="x_hat", stage=stage)
+    require_same_dtype(x, "x", x_hat, "x_hat", stage=stage)
+    require_same_device(x, "x", x_hat, "x_hat", stage=stage)
     require_finite(x, name="x", stage=stage)
     require_finite(x_hat, name="x_hat", stage=stage)
 
@@ -373,6 +377,7 @@ def masked_sensor_loss(x: torch.Tensor, x_hat: torch.Tensor, mask: torch.Tensor,
             field="mask",
             value=tuple(mask.shape),
         )
+    require_same_device(x, "x", mask, "mask", stage=stage)
     if not bool(mask.any()):
         if allow_empty:
             return x.new_zeros(())
@@ -393,6 +398,9 @@ def gaussian_nll(target: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor) 
     target = require_shape(target, name="target", stage=stage, ndim=2)
     _, mu = require_same_shape(target, "target", mu, "mu", stage=stage)
     _, log_var = require_same_shape(target, "target", log_var, "log_var", stage=stage)
+    _require_aligned(
+        (("target", target), ("mu", mu), ("log_var", log_var)), stage=stage
+    )
     require_finite(target, name="target", stage=stage)
     require_finite(mu, name="mu", stage=stage)
     require_finite(log_var, name="log_var", stage=stage)
@@ -440,11 +448,11 @@ class StageTwoLoss(nn.Module):
         require_batch(e, name="e", stage=stage, batch_size=batch_size)
         require_batch(e_mu, name="e_mu", stage=stage, batch_size=batch_size)
         require_batch(e_log_var, name="e_log_var", stage=stage, batch_size=batch_size)
-        for name, tensor in (
-            ("v", v), ("v_mu", v_mu), ("v_log_var", v_log_var),
-            ("e", e), ("e_mu", e_mu), ("e_log_var", e_log_var),
-        ):
-            require_finite(tensor, name=name, stage=stage)
+        _require_aligned(
+            (("v", v), ("v_mu", v_mu), ("v_log_var", v_log_var),
+             ("e", e), ("e_mu", e_mu), ("e_log_var", e_log_var)),
+            stage=stage,
+        )
 
         if (z_gt is None) != (z_sens is None):
             missing = "z_gt" if z_gt is None else "z_sens"
