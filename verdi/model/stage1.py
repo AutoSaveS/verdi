@@ -34,6 +34,8 @@ from .contracts import (
     require_integer_tensor,
     require_positive_int,
     require_real,
+    require_same_device,
+    require_same_dtype,
     require_same_shape,
     require_shape,
 )
@@ -83,11 +85,16 @@ class CrossAttention(nn.Module):
         self.norm_e = nn.ModuleList([nn.LayerNorm(dim) for _ in range(layers)])
 
     def forward(self, h_v: torch.Tensor, h_e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        h_v, h_e = require_same_shape(
-            h_v, "h_v", h_e, "h_e", stage=_STAGE, min_batch=1
+        h_v = require_shape(
+            h_v, name="h_v", stage=_STAGE, ndim=3, shape=(None, None, self.dim)
         )
-        require_finite(h_v, name="h_v", stage=_STAGE)
-        require_finite(h_e, name="h_e", stage=_STAGE)
+        h_v, h_e = require_same_shape(h_v, "h_v", h_e, "h_e", stage=_STAGE, ndim=3)
+        reference = next(self.parameters())
+        for name, tensor in (("h_v", h_v), ("h_e", h_e)):
+            require_floating(tensor, name=name, stage=_STAGE)
+            require_dtype(tensor, name=name, stage=_STAGE, dtype=reference.dtype)
+            require_device(tensor, name=name, stage=_STAGE, device=reference.device)
+            require_finite(tensor, name=name, stage=_STAGE)
         for i in range(len(self.v_to_e)):
             v_attended, _ = self.v_to_e[i](h_v, h_e, h_e, need_weights=False)
             h_v = self.norm_v[i](h_v + v_attended)
@@ -127,6 +134,10 @@ class Stage1(nn.Module):
         )
 
     # -- helpers -----------------------------------------------------------
+    def _reference(self) -> torch.Tensor:
+        """First parameter, used to check input dtype and device."""
+        return next(self.parameters())
+
     @staticmethod
     def reparameterise(mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
         mu, log_var = require_same_shape(
