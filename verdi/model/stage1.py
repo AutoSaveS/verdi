@@ -143,12 +143,18 @@ class Stage1(nn.Module):
         mu, log_var = require_same_shape(
             mu, "mu", log_var, "log_var", stage=_STAGE, ndim=2
         )
+        require_floating(mu, name="mu", stage=_STAGE)
+        require_floating(log_var, name="log_var", stage=_STAGE)
+        require_same_dtype(mu, "mu", log_var, "log_var", stage=_STAGE)
+        require_same_device(mu, "mu", log_var, "log_var", stage=_STAGE)
         require_finite(mu, name="mu", stage=_STAGE)
         require_finite(log_var, name="log_var", stage=_STAGE)
         if not torch.is_grad_enabled():
             return mu
         std = torch.exp(0.5 * log_var)
-        return mu + std * torch.randn_like(std)
+        return require_finite(
+            mu + std * torch.randn_like(std), name="z", stage=_STAGE
+        )
 
     def _validate_inputs(self, v: torch.Tensor, e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         v = require_shape(
@@ -158,14 +164,22 @@ class Stage1(nn.Module):
             e, name="e", stage=_STAGE, ndim=2, shape=(None, self.d_e)
         )
         require_batch(e, name="e", stage=_STAGE, batch_size=v.shape[0])
-        require_finite(v, name="v", stage=_STAGE)
-        require_finite(e, name="e", stage=_STAGE)
+        reference = self._reference()
+        for name, tensor in (("v", v), ("e", e)):
+            require_floating(tensor, name=name, stage=_STAGE)
+            require_dtype(tensor, name=name, stage=_STAGE, dtype=reference.dtype)
+            require_device(tensor, name=name, stage=_STAGE, device=reference.device)
+            require_finite(tensor, name=name, stage=_STAGE)
         return v, e
 
     def _validate_latent(self, z: torch.Tensor, *, name: str = "z") -> torch.Tensor:
         z = require_shape(
             z, name=name, stage=_STAGE, ndim=2, shape=(None, self.K)
         )
+        reference = self._reference()
+        require_floating(z, name=name, stage=_STAGE)
+        require_dtype(z, name=name, stage=_STAGE, dtype=reference.dtype)
+        require_device(z, name=name, stage=_STAGE, device=reference.device)
         return require_finite(z, name=name, stage=_STAGE)
 
     def encode(self, v: torch.Tensor, e: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
