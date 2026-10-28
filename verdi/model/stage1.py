@@ -189,6 +189,12 @@ class Stage1(nn.Module):
         h_v, h_e = self.cross(h_v, h_e)
         merged = torch.cat([h_v.squeeze(1), h_e.squeeze(1)], dim=-1)
         mu, log_var = self.to_latent(merged).chunk(2, dim=-1)
+        mu = require_shape(
+            mu, name="mu", stage=_STAGE, ndim=2, shape=(v.shape[0], self.K)
+        )
+        log_var = require_shape(
+            log_var, name="log_var", stage=_STAGE, ndim=2, shape=(v.shape[0], self.K)
+        )
         require_finite(mu, name="mu", stage=_STAGE)
         require_finite(log_var, name="log_var", stage=_STAGE)
         return mu, log_var
@@ -197,6 +203,12 @@ class Stage1(nn.Module):
         z = self._validate_latent(z)
         out = self.decoder(z)
         v_hat, e_hat = out[:, :self.d_v], out[:, self.d_v:]
+        v_hat = require_shape(
+            v_hat, name="v_hat", stage=_STAGE, ndim=2, shape=(z.shape[0], self.d_v)
+        )
+        e_hat = require_shape(
+            e_hat, name="e_hat", stage=_STAGE, ndim=2, shape=(z.shape[0], self.d_e)
+        )
         require_finite(v_hat, name="v_hat", stage=_STAGE)
         require_finite(e_hat, name="e_hat", stage=_STAGE)
         return v_hat, e_hat
@@ -215,6 +227,12 @@ class Stage1(nn.Module):
 
     def forward(self, v: torch.Tensor, e: torch.Tensor,
                 sample: bool = True) -> Dict[str, torch.Tensor]:
+        if not isinstance(sample, bool):
+            raise ModelError(
+                f"sample must be True or False, got {sample!r} ({type(sample).__name__})",
+                stage=_STAGE,
+                field="sample",
+            )
         v, e = self._validate_inputs(v, e)
         mu, log_var = self.encode(v, e)
         z = self.reparameterise(mu, log_var) if sample else mu
