@@ -248,9 +248,7 @@ class Stage1(nn.Module):
 
     def latent_dict(self, z: torch.Tensor) -> Dict[str, torch.Tensor]:
         """Named latent factors, for reporting and the typology step."""
-        z = require_shape(
-            z, name="z", stage=_STAGE, ndim=2, shape=(None, len(LATENT_FACTORS))
-        )
+        z = self._validate_latent(z)
         return {name: z[:, i] for i, name in enumerate(LATENT_FACTORS)}
 
     def z_base(self, z: torch.Tensor, r_hat: torch.Tensor, species: torch.Tensor,
@@ -267,8 +265,13 @@ class Stage1(nn.Module):
                 field="r_hat",
                 value=tuple(r_hat.shape),
             )
+        require_floating(r_hat, name="r_hat", stage=_STAGE)
+        require_same_dtype(z, "z", r_hat, "r_hat", stage=_STAGE)
+        require_same_device(z, "z", r_hat, "r_hat", stage=_STAGE)
         require_finite(r_hat, name="r_hat", stage=_STAGE)
-        species = require_shape(species, name="species", stage=_STAGE, ndim=1)
+        species = require_integer_tensor(
+            species, name="species", stage=_STAGE, ndim=1, min_batch=1
+        )
         require_batch(species, name="species", stage=_STAGE, batch_size=batch_size)
         tau = require_real(tau, name="tau", stage=_STAGE, minimum=0.0, maximum=1.0)
 
