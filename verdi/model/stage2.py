@@ -41,8 +41,11 @@ from .contracts import (
     require_device,
     require_dtype,
     require_finite,
+    require_floating,
     require_positive_int,
     require_real,
+    require_same_device,
+    require_same_dtype,
     require_same_shape,
     require_shape,
     require_tensor,
@@ -77,6 +80,9 @@ class FourierFeatures(nn.Module):
 
     def forward(self, xy: torch.Tensor) -> torch.Tensor:
         xy = require_shape(xy, name="xy", stage=_STAGE, ndim=2, shape=(None, 2))
+        require_floating(xy, name="xy", stage=_STAGE)
+        require_dtype(xy, name="xy", stage=_STAGE, dtype=self.frequencies.dtype)
+        require_device(xy, name="xy", stage=_STAGE, device=self.frequencies.device)
         require_finite(xy, name="xy", stage=_STAGE)
         scaled = xy.unsqueeze(-1) * self.frequencies  # B x 2 x bands
         features = torch.cat([torch.sin(scaled), torch.cos(scaled)], dim=-1).flatten(start_dim=1)
