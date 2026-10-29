@@ -38,6 +38,8 @@ import torch.nn as nn
 from ..config import Stage2Config
 from ..errors import ModelError
 from .contracts import (
+    require_device,
+    require_dtype,
     require_finite,
     require_positive_int,
     require_real,

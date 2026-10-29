@@ -273,6 +273,7 @@ class Stage1(nn.Module):
             species, name="species", stage=_STAGE, ndim=1, min_batch=1
         )
         require_batch(species, name="species", stage=_STAGE, batch_size=batch_size)
+        require_same_device(z, "z", species, "species", stage=_STAGE)
         tau = require_real(tau, name="tau", stage=_STAGE, minimum=0.0, maximum=1.0)
 
         scores = r_hat.reshape(-1)
@@ -283,4 +284,4 @@ class Stage1(nn.Module):
                 out[species == s] = z[mask].mean(dim=0, keepdim=True)
             else:
                 out[species == s] = z[species == s].mean(dim=0, keepdim=True)
-        return out
+        return require_finite(out, name="z_base", stage=_STAGE)
