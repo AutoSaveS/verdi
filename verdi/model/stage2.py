@@ -86,7 +86,8 @@ class FourierFeatures(nn.Module):
         require_finite(xy, name="xy", stage=_STAGE)
         scaled = xy.unsqueeze(-1) * self.frequencies  # B x 2 x bands
         features = torch.cat([torch.sin(scaled), torch.cos(scaled)], dim=-1).flatten(start_dim=1)
-        return self.proj(features) if self.proj is not None else features
+        out = self.proj(features) if self.proj is not None else features
+        return require_finite(out, name="location", stage=_STAGE)
 
 
 class StalenessEmbedding(nn.Module):
@@ -106,9 +107,15 @@ class StalenessEmbedding(nn.Module):
 
     def forward(self, age_days: torch.Tensor) -> torch.Tensor:
         age_days = require_shape(age_days, name="age_days", stage=_STAGE, ndim=1)
+        require_floating(age_days, name="age_days", stage=_STAGE)
+        require_dtype(age_days, name="age_days", stage=_STAGE,
+                      dtype=self.proj.weight.dtype)
+        require_device(age_days, name="age_days", stage=_STAGE,
+                       device=self.proj.weight.device)
         require_finite(age_days, name="age_days", stage=_STAGE)
         decayed = torch.exp(-age_days / self.half_life_days).unsqueeze(-1)
-        return torch.sin(self.proj(decayed))
+        out = torch.sin(self.proj(decayed))
+        return require_finite(out, name="staleness", stage=_STAGE)
 
 
 class ModalityProjection(nn.Module):
