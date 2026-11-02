@@ -164,10 +164,14 @@ class ModalityProjection(nn.Module):
 
     def forward(self, name: str, x: torch.Tensor) -> torch.Tensor:
         dim = self.input_dim(name)
-        x = require_shape(x, name=f"observations[{name}].x", stage=_STAGE,
-                          ndim=2, shape=(None, dim))
-        require_finite(x, name=f"observations[{name}].x", stage=_STAGE)
-        return self.projections[name](x) + self.embeddings[name]
+        label = f"observations[{name}].x"
+        x = require_shape(x, name=label, stage=_STAGE, ndim=2, shape=(None, dim))
+        require_floating(x, name=label, stage=_STAGE)
+        require_dtype(x, name=label, stage=_STAGE, dtype=self.projections[name].weight.dtype)
+        require_device(x, name=label, stage=_STAGE, device=self.projections[name].weight.device)
+        require_finite(x, name=label, stage=_STAGE)
+        out = self.projections[name](x) + self.embeddings[name]
+        return require_finite(out, name=label, stage=_STAGE)
 
 
 class Stage2(nn.Module):
@@ -239,6 +243,11 @@ class Stage2(nn.Module):
             # Accepts precomputed embeddings from an external frozen encoder.
             self.text_proj = nn.Linear(self.text_embed_dim, self.d_model)
 
+    # -- helpers -----------------------------------------------------------
+    def _reference(self) -> torch.Tensor:
+        """First parameter, used to check observation dtype and device."""
+        return next(self.parameters())
+
     # -- token assembly ----------------------------------------------------
     def _observation_entries(self, observations) -> List:
         if isinstance(observations, (str, bytes)):
@@ -294,6 +303,7 @@ class Stage2(nn.Module):
         """
         batch_size = require_positive_int(batch_size, name="batch_size", stage=_STAGE)
         entries = self._observation_entries(observations)
+        reference = self._reference()
         tokens = []
         for index, (name, x_n, xy_n, age_days) in enumerate(entries):
             dim = self.modalities.input_dim(name)
