@@ -451,11 +451,20 @@ class Stage2(nn.Module):
                 field="e_mu",
                 value=tuple(e_mu.shape),
             )
+        reference = self._reference()
         for name, tensor in (
             ("v_mu", v_mu), ("v_log_var", v_log_var),
             ("e_mu", e_mu), ("e_log_var", e_log_var),
         ):
+            require_floating(tensor, name=name, stage=_STAGE)
+            require_dtype(tensor, name=name, stage=_STAGE, dtype=reference.dtype)
+            require_device(tensor, name=name, stage=_STAGE,
+                           device=reference.device)
             require_finite(tensor, name=name, stage=_STAGE)
+        require_same_dtype(v_mu, "v_mu", v_log_var, "v_log_var", stage=_STAGE)
+        require_same_device(v_mu, "v_mu", v_log_var, "v_log_var", stage=_STAGE)
+        require_same_dtype(e_mu, "e_mu", e_log_var, "e_log_var", stage=_STAGE)
+        require_same_device(e_mu, "e_mu", e_log_var, "e_log_var", stage=_STAGE)
         if not torch.is_grad_enabled():
             return v_mu, e_mu
         v = v_mu + torch.exp(0.5 * v_log_var) * torch.randn_like(v_mu)
