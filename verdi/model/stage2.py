@@ -369,6 +369,11 @@ class Stage2(nn.Module):
                 text_embedding, name="text_embedding", stage=_STAGE,
                 ndim=2, shape=(batch_size, self.text_embed_dim),
             )
+            require_floating(text_embedding, name="text_embedding", stage=_STAGE)
+            require_dtype(text_embedding, name="text_embedding", stage=_STAGE,
+                          dtype=reference.dtype)
+            require_device(text_embedding, name="text_embedding", stage=_STAGE,
+                           device=reference.device)
             require_finite(text_embedding, name="text_embedding", stage=_STAGE)
             tokens = torch.cat([tokens, self.text_proj(text_embedding).unsqueeze(1)], dim=1)
 
@@ -396,7 +401,18 @@ class Stage2(nn.Module):
             "token_out": token_out,
             "tokens": tokens,
         }
-        for key in ("v_mu", "v_log_var", "e_mu", "e_log_var", "r_hat", "token_out"):
+        n_tokens = len(entries) + (1 if text_embedding is not None else 0)
+        expected_shapes = {
+            "v_mu": (batch_size, self.d_v),
+            "v_log_var": (batch_size, self.d_v),
+            "e_mu": (batch_size, self.d_e),
+            "e_log_var": (batch_size, self.d_e),
+            "r_hat": (batch_size, 1),
+            "token_out": (batch_size, n_tokens, self.d_model),
+            "tokens": (batch_size, n_tokens, self.d_model),
+        }
+        for key, expected in expected_shapes.items():
+            require_shape(out[key], name=key, stage=_STAGE, shape=expected)
             require_finite(out[key], name=key, stage=_STAGE)
         return out
 
@@ -426,8 +442,8 @@ class Stage2(nn.Module):
         e_mu, e_log_var = require_same_shape(
             out["e_mu"], "e_mu", out["e_log_var"], "e_log_var", stage=_STAGE, ndim=2
         )
-        require_shape(v_mu, name="v_mu", stage=_STAGE, shape=(None, self.d_v))
-        require_shape(e_mu, name="e_mu", stage=_STAGE, shape=(None, self.d_e))
+        v_mu = require_shape(v_mu, name="v_mu", stage=_STAGE, shape=(None, self.d_v))
+        e_mu = require_shape(e_mu, name="e_mu", stage=_STAGE, shape=(None, self.d_e))
         if v_mu.shape[0] != e_mu.shape[0]:
             raise ModelError(
                 f"e_mu batch size {e_mu.shape[0]} does not match v_mu batch size {v_mu.shape[0]}",
