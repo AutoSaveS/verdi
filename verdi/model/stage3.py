@@ -559,6 +559,14 @@ def compile_context(
             field="species",
             value=len(species_list),
         )
+    for position, name in enumerate(species_list):
+        if not isinstance(name, str) or not name.strip():
+            raise ModelError(
+                f"species[{position}] must be a non-empty species name, got {name!r}",
+                stage=_STAGE,
+                field=f"species[{position}]",
+                value=name,
+            )
 
     xy = None
     if coordinates is not None:
@@ -628,6 +636,9 @@ def build_prompt(context: ClusterContext, level: int,
             field="context",
             value=type(context).__name__,
         )
+    cluster = require_positive_int(
+        context.cluster, name="context.cluster", stage=_STAGE, minimum=0
+    )
     level = require_positive_int(level, name="level", stage=_STAGE)
     if level not in LEVEL_TASKS:
         raise ModelError(
@@ -656,7 +667,7 @@ def build_prompt(context: ClusterContext, level: int,
 
     factor_names = ", ".join(LATENT_FACTORS)
     lines = [
-        f"Cluster {context.cluster} (weight {weight:.2f}); extent {context.extent}.",
+        f"Cluster {cluster} (weight {weight:.2f}); extent {context.extent}.",
         f"Attribution mean over the {len(LATENT_FACTORS)} factors [{factor_names}]: "
         + ", ".join(f"{value:+.2f}" for value in mean),
     ]
