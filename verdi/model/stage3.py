@@ -82,6 +82,10 @@ def factor_attribution(z: torch.Tensor, z_base: torch.Tensor) -> torch.Tensor:
     z, z_base = require_same_shape(
         z, "z", z_base, "z_base", stage=_STAGE, ndim=2
     )
+    require_floating(z, name="z", stage=_STAGE)
+    require_floating(z_base, name="z_base", stage=_STAGE)
+    require_same_dtype(z, "z", z_base, "z_base", stage=_STAGE)
+    require_same_device(z, "z", z_base, "z_base", stage=_STAGE)
     if z.shape[1] != len(LATENT_FACTORS):
         raise ModelError(
             f"attribution vectors must have one column per latent factor "
@@ -107,6 +111,7 @@ def vulnerable_units(r_hat: torch.Tensor, tau_vuln: float = 0.4) -> torch.Tensor
             field="r_hat",
             value=tuple(r_hat.shape),
         )
+    require_floating(r_hat, name="r_hat", stage=_STAGE)
     require_finite(r_hat, name="r_hat", stage=_STAGE)
     tau_vuln = require_real(
         tau_vuln, name="tau_vuln", stage=_STAGE, minimum=0.0, maximum=1.0
@@ -272,6 +277,22 @@ class Typology:
                 stage=_STAGE,
                 field="labels",
                 value=tuple(labels.shape),
+            )
+        if labels.dtype == np.bool_ or not np.issubdtype(labels.dtype, np.integer):
+            raise ModelError(
+                f"labels must be integer cluster ids, got dtype {labels.dtype}",
+                stage=_STAGE,
+                field="labels",
+                value=str(labels.dtype),
+            )
+        low, high = int(labels.min()), int(labels.max())
+        if low < 0 or high >= self.n_components:
+            raise ModelError(
+                f"labels must lie in [0, {self.n_components}), got range "
+                f"[{low}, {high}]",
+                stage=_STAGE,
+                field="labels",
+                value=(low, high),
             )
         xy = None
         if coordinates is not None:
