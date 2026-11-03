@@ -488,6 +488,12 @@ class Stage2(nn.Module):
             out["v_log_var"], name="v_log_var", stage=_STAGE,
             ndim=2, shape=(None, self.d_v),
         )
+        reference = self._reference()
+        require_floating(log_var, name="v_log_var", stage=_STAGE)
+        require_dtype(log_var, name="v_log_var", stage=_STAGE,
+                      dtype=reference.dtype)
+        require_device(log_var, name="v_log_var", stage=_STAGE,
+                       device=reference.device)
         require_finite(log_var, name="v_log_var", stage=_STAGE)
         return require_finite(
             torch.exp(0.5 * log_var).mean(dim=-1), name="sigma", stage=_STAGE

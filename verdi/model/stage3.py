@@ -31,15 +31,31 @@ import torch
 
 from ..config import COVARIANCE_TYPES, LATENT_FACTORS, Stage3Config
 from ..errors import ModelError
-from .contracts import require_finite, require_positive_int, require_real, require_shape
+from .contracts import (
+    require_finite,
+    require_floating,
+    require_positive_int,
+    require_real,
+    require_same_device,
+    require_same_dtype,
+    require_shape,
+)
 
 _STAGE = "stage3"
 
 
 def _as_numpy(value, *, name: str, dtype=None) -> np.ndarray:
-    if isinstance(value, torch.Tensor):
-        value = value.detach().cpu().numpy()
-    return np.asarray(value, dtype=dtype)
+    try:
+        if isinstance(value, torch.Tensor):
+            value = value.detach().cpu().numpy()
+        return np.asarray(value, dtype=dtype)
+    except (TypeError, ValueError) as exc:
+        raise ModelError(
+            f"{name} could not be converted to a numeric array: {exc}",
+            stage=_STAGE,
+            field=name,
+            value=type(value).__name__,
+        ) from exc
 
 
 def _require_cluster(value: object, n_components: int, *, field_name: str = "cluster") -> int:
