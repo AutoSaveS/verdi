@@ -319,9 +319,13 @@ class Stage2(nn.Module):
                 age_days, name=f"observations[{index}].age_days", stage=_STAGE,
                 ndim=1, shape=(batch_size,),
             )
-            require_finite(x_n, name=f"observations[{index}].x", stage=_STAGE)
-            require_finite(xy_n, name=f"observations[{index}].xy", stage=_STAGE)
-            require_finite(age_days, name=f"observations[{index}].age_days", stage=_STAGE)
+            for suffix, tensor in (("x", x_n), ("xy", xy_n), ("age_days", age_days)):
+                label = f"observations[{index}].{suffix}"
+                require_floating(tensor, name=label, stage=_STAGE)
+                require_dtype(tensor, name=label, stage=_STAGE, dtype=reference.dtype)
+                require_device(tensor, name=label, stage=_STAGE,
+                               device=reference.device)
+                require_finite(tensor, name=label, stage=_STAGE)
             projected = self.modalities(name, x_n)
             tokens.append(
                 projected
@@ -329,7 +333,8 @@ class Stage2(nn.Module):
                 + self.staleness(age_days)
             )
         stacked = torch.stack(tokens, dim=1)  # B x N x d_model
-        return self.token_norm(stacked)
+        normalized = self.token_norm(stacked)
+        return require_finite(normalized, name="tokens", stage=_STAGE)
 
     def forward(
         self,
@@ -337,6 +342,7 @@ class Stage2(nn.Module):
         text_embedding: Optional[torch.Tensor] = None,
         batch_size: Optional[int] = None,
     ) -> Dict[str, torch.Tensor]:
+        reference = self._reference()
         entries = self._observation_entries(observations)
         if batch_size is None:
             first = entries[0][1]
