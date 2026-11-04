@@ -22,12 +22,20 @@ the observed shape or value. The shared guards live in
 | `require_same_dtype` | Two tensors that must share one dtype but do not |
 | `require_same_device` | Two tensors that must share one device but do not |
 | `require_batch` | Empty batches and mismatched batch dimensions |
-| `require_finite` | `NaN` or infinite entries |
-| `require_finite_loss` | A non-finite loss scalar; the error names the term |
+| `require_finite` | `NaN`, infinite or `meta` tensors with no values |
+| `require_finite_loss` | A non-floating or non-finite loss; the error names the term |
 | `require_positive_int` | Non-integers, booleans, zero and negatives |
 | `require_real` | Non-numeric, non-finite or out-of-range scalars |
 | `require_unit_interval` | Values outside `[0, 1]` |
 | `require_integer_tensor` | Floating, boolean or out-of-range index tensors |
+
+Dtype and device checks run before any arithmetic or finiteness scan, so a
+mixed-precision handoff (`float64` target with a `float32` head, an integer
+batch, a CPU batch fed to a model parameterised with another device) raises
+`ModelError` naming the offending field instead of a backend broadcast error.
+Floating stage inputs and loss terms must match the model's parameter dtype and
+device (or one another when no model is involved); index tensors and masks must
+live on the same device as the tensor they index.
 
 `ModelError.from_problems(problems, header=..., stage=...)` aggregates a
 multi-issue validation pass into one error, like `ConfigError` and `DataError`.
@@ -131,11 +139,16 @@ Each stage validates its inputs before computing and raises `ModelError`
 naming the `stage`, `field` and observed shape or value:
 
 * **Stage 1**: `v` and `e` must be 2-D with widths `d_v` and `d_e`, share a
-  non-empty batch, and be finite; latent tensors are `(B, 6)` and match
-  `LATENT_FACTORS`; the constructor checks the feature widths and the config
-  dimensions (`hidden`, `attn_*`, `decoder_hidden`, `head_hidden`, `latent_dim`
-  > 0, `beta_end >= beta_start`); `z_base` checks `r_hat`, `species` and
-  `tau in [0, 1]`.
+  non-empty batch, be floating, finite and on the model's parameter dtype and
+  device; latent tensors are `(B, 6)` with the same dtype/device and match
+  `LATENT_FACTORS` (`latent_dict` checks finiteness too); `reparameterise`
+  requires matching `mu`/`log_var` dtype and device and returns a finite `z`;
+  `forward(sample=...)` must be a bool; the constructor checks the feature
+  widths and the config dimensions (`hidden`, `attn_*`, `decoder_hidden`,
+  `head_hidden`, `latent_dim` > 0, `beta_end >= beta_start`); `CrossAttention`
+  checks the 3-D `(B, L, dim)` shapes, dtype and device; `z_base` checks
+  `r_hat` (`(B,)` or `(B, 1)`, floating, same dtype/device as `z`, finite),
+  integer `species` on the same device and `tau in [0, 1]`.
 * **Stage 2**: the modality table must be non-empty with positive widths,
   `query_tokens >= 3` and `d_model` divisible by `heads`; every observation
   `(x_n, xy_n, age_days)` must match the batch size, declared modality width,
