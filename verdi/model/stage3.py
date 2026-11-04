@@ -724,10 +724,14 @@ def build_prompt(context: ClusterContext, level: int,
                 field="context.units.phi",
                 value=len(unit_phi),
             )
+        phi_values = [
+            require_real(value, name=f"unit[{index}].phi", stage=_STAGE)
+            for value in unit_phi
+        ]
         lines.append(
-            f"- unit {unit['index']}: R={unit['R']:.2f}, sigma={unit['sigma']:.2f}, "
+            f"- unit {index}: R={unit_r:.2f}, sigma={unit_sigma:.2f}, "
             f"species={unit['species']}, attribution="
-            + ", ".join(f"{value:+.2f}" for value in unit["phi"])
+            + ", ".join(f"{value:+.2f}" for value in phi_values)
         )
 
     parts = ["Evidence:\n" + "\n".join(lines)]
