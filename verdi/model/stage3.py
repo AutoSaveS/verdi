@@ -735,8 +735,33 @@ def build_prompt(context: ClusterContext, level: int,
         )
 
     parts = ["Evidence:\n" + "\n".join(lines)]
-    if history:
-        parts.append("Prior reasoning:\n" + "\n".join(history))
+    if history is not None:
+        if isinstance(history, (str, bytes)):
+            raise ModelError(
+                "history must be a sequence of prior reasoning strings",
+                stage=_STAGE,
+                field="history",
+                value=type(history).__name__,
+            )
+        try:
+            history_lines = list(history)
+        except TypeError:
+            raise ModelError(
+                "history must be a sequence of prior reasoning strings",
+                stage=_STAGE,
+                field="history",
+                value=type(history).__name__,
+            ) from None
+        for position, entry in enumerate(history_lines):
+            if not isinstance(entry, str):
+                raise ModelError(
+                    f"history[{position}] must be a string, got {type(entry).__name__}",
+                    stage=_STAGE,
+                    field=f"history[{position}]",
+                    value=type(entry).__name__,
+                )
+        if history_lines:
+            parts.append("Prior reasoning:\n" + "\n".join(history_lines))
     parts.append("Task:\n" + LEVEL_TASKS[level])
     parts.append(
         "Report associations supported by the evidence above. These are "

@@ -10,9 +10,13 @@ torch = pytest.importorskip("torch")
 from verdi.config import Stage3Config
 from verdi.errors import ModelError
 from verdi.model import (
+    CrossAttention,
+    FourierFeatures,
+    StalenessEmbedding,
     Stage1,
     Stage2,
     Typology,
+    ClusterContext,
     build_prompt,
     compile_context,
     factor_attribution,
