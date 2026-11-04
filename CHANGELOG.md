@@ -76,6 +76,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regression tests in `tests/test_model.py` for the stage shape/batch/NaN
   contracts, mask dimensions and empty masks, pair indices, positive typology
   weights, loss-weight validation and finite-loss guards.
+- Dtype/device contract helpers in `verdi/model/contracts.py`:
+  `require_dtype`, `require_floating`, `require_device`, `require_same_dtype`
+  and `require_same_device`. Every stage tensor is checked against the model
+  parameter dtype/device, loss inputs must share one floating dtype and device,
+  and index tensors/masks must live on the tensor they index. `require_finite`
+  and `require_finite_loss` also reject `meta` tensors and non-floating loss
+  values instead of failing inside backend kernels.
+- Explicit stage-handoff validation: `Stage1` checks `sample` is a bool, the
+  latent `(B, K)` shapes, `reparameterise` dtype/device, `CrossAttention` 3-D
+  widths and `z_base` integer species; `Stage2` checks observation and text
+  dtype/device, `FourierFeatures`/`StalenessEmbedding`/`ModalityProjection`
+  references, output head shapes and `sample_state`/`sigma` dtype/device;
+  `Stage3` checks attribution dtype/device, integer label ranges in
+  `Typology.extent`, string species, unit fields and prompt `history`.
+- More dtype/device/handoff regression tests in `tests/test_model.py` and
+  updated `docs/model_reference.md` contract tables.
 - `DataError` in `verdi/errors.py`: the error raised by the `verdi.data`
   modules. It records the offending `field`, the rejected `value` and every
   `problem` found in one validation pass, and `DataError.from_problems`

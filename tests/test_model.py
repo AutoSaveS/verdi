@@ -36,6 +36,13 @@ from verdi.model.losses import (
     total_correlation,
     weak_supervision_align,
 )
+from verdi.model.contracts import (
+    require_device,
+    require_dtype,
+    require_floating,
+    require_same_device,
+    require_same_dtype,
+)
 
 
 def test_stage1_forward_shapes():
@@ -358,6 +365,265 @@ def test_stage3_attribution_and_prompts():
     assert "Evidence:" in prompt and "Task:" in prompt
     cascade = reasoning_cascade(context)
     assert [record["level"] for record in cascade] == ["1", "2", "3"]
+
+
+# ---------------------------------------------------------------------------
+# Dtype, device and scalar handoff contracts
+# ---------------------------------------------------------------------------
+
+
+def test_contract_dtype_device_and_floating_helpers():
+    x = torch.zeros(2, 3)
+    assert require_dtype(x, name="x", stage="test") is x
+    assert require_dtype(x, name="x", stage="test", dtype=torch.float32) is x
+    assert require_floating(x, name="x", stage="test") is x
+    assert require_device(x, name="x", stage="test", device="cpu") is x
+    with pytest.raises(ModelError, match="floating-point"):
+        require_floating(torch.zeros(2, 3, dtype=torch.long), name="x", stage="test")
+    with pytest.raises(ModelError, match="dtype"):
+        require_dtype(x, name="x", stage="test", dtype=torch.float64)
+    with pytest.raises(ModelError, match="device"):
+        require_device(x, name="x", stage="test", device="meta")
+    with pytest.raises(ModelError, match="dtype"):
+        require_same_dtype(x, "x", x.double(), "y", stage="test")
+    with pytest.raises(ModelError, match="device"):
+        require_same_device(x, "x", torch.zeros(2, 3, device="meta"), "y",
+                            stage="test")
+    assert require_same_dtype(x, "x", x.clone(), "y", stage="test")[1].dtype == x.dtype
+    assert require_same_device(x, "x", x.clone(), "y", stage="test")[1].device == x.device
+
+
+def test_stage1_dtype_device_and_handoff_guards():
+    torch.manual_seed(0)
+    model = Stage1(d_v=12, d_e=14)
+    v, e = torch.randn(4, 12), torch.randn(4, 14)
+    with pytest.raises(ModelError, match="floating-point"):
+        model(torch.zeros(4, 12, dtype=torch.long), e)
+    with pytest.raises(ModelError, match="dtype"):
+        model(v.double(), e)
+    with pytest.raises(ModelError, match="device"):
+        model(torch.zeros(4, 12, device="meta"), e)
+    with pytest.raises(ModelError, match="sample"):
+        model(v, e, sample="yes")
+
+    out = model(v, e)
+    with pytest.raises(ModelError, match="dtype"):
+        model.latent_dict(out["z"].double())
+    bad_z = out["z"].clone()
+    bad_z[0, 0] = float("inf")
+    with pytest.raises(ModelError, match="NaN"):
+        model.latent_dict(bad_z)
+    species = torch.zeros(4, dtype=torch.long)
+    with pytest.raises(ModelError, match="integer"):
+        model.z_base(out["z"], out["r_hat"], torch.zeros(4))
+    with pytest.raises(ModelError, match="dtype"):
+        model.z_base(out["z"], out["r_hat"].double(), species)
+    with pytest.raises(ModelError, match="device"):
+        model.z_base(out["z"], out["r_hat"],
+                     torch.zeros(4, dtype=torch.long, device="meta"))
+    with pytest.raises(ModelError, match="dtype"):
+        model.reparameterise(out["mu"].double(), out["log_var"])
+    with pytest.raises(ModelError, match="device"):
+        model.reparameterise(torch.zeros(4, 6, device="meta"), out["log_var"].cpu())
+
+
+def test_cross_attention_contract_guards():
+    attn = CrossAttention(dim=8, heads=2, layers=1)
+    h = torch.randn(2, 1, 8)
+    assert attn(h, h)[0].shape == h.shape
+    with pytest.raises(ModelError, match=r"h_v must have shape"):
+        attn(torch.randn(2, 1, 7), h)
+    with pytest.raises(ModelError, match="dtype"):
+        attn(h, h.double())
+    with pytest.raises(ModelError, match="device"):
+        attn(torch.zeros(2, 1, 8, device="meta"), h)
+    with pytest.raises(ModelError, match="NaN"):
+        attn(torch.full((2, 1, 8), float("nan")), h)
+
+
+def test_stage1_loss_rejects_mixed_dtype_device_and_resilience_handoffs():
+    torch.manual_seed(0)
+    model = Stage1(d_v=12, d_e=14)
+    v, e = torch.randn(6, 12), torch.randn(6, 14)
+    out = model(v, e)
+    loss = StageOneLoss()
+    with pytest.raises(ModelError, match="dtype"):
+        loss(v.double(), out["v_hat"], e, out["e_hat"], out["mu"],
+             out["log_var"], out["z"])
+    with pytest.raises(ModelError, match="device"):
+        loss(torch.zeros(6, 12, device="meta"), out["v_hat"], e, out["e_hat"],
+             out["mu"], out["log_var"], out["z"])
+    with pytest.raises(ModelError, match="dtype"):
+        loss(v, out["v_hat"], e, out["e_hat"], out["mu"], out["log_var"],
+             out["z"], r_star=torch.rand(6).double(),
+             r_hat=out["r_hat"].double())
+    with pytest.raises(ModelError, match="floating-point"):
+        loss(v, out["v_hat"], e, out["e_hat"], out["mu"], out["log_var"],
+             out["z"], r_star=torch.zeros(6, dtype=torch.long),
+             r_hat=out["r_hat"])
+
+
+def test_loss_terms_reject_dtype_and_device_mismatches():
+    mu, log_var = torch.zeros(4, 6), torch.zeros(4, 6)
+    with pytest.raises(ModelError, match="floating-point"):
+        kl_to_standard_normal(torch.zeros(4, 6, dtype=torch.long), log_var)
+    with pytest.raises(ModelError, match="dtype"):
+        kl_to_standard_normal(mu, log_var.double())
+    with pytest.raises(ModelError, match="device"):
+        kl_to_standard_normal(mu, torch.zeros(4, 6, device="meta"))
+    with pytest.raises(ModelError, match="dtype"):
+        total_correlation(mu.double(), mu, log_var)
+
+    z, empty = torch.randn(4, 6), torch.empty(0, dtype=torch.long)
+    with pytest.raises(ModelError, match="allow_empty"):
+        weak_supervision_align(z, empty, empty, allow_empty="yes")
+    with pytest.raises(ModelError, match="device"):
+        weak_supervision_align(z, torch.tensor([0, 1], device="meta"),
+                               torch.tensor([1, 2], device="meta"))
+
+    x = torch.randn(2, 4)
+    x_hat = x + 0.1
+    mask = torch.tensor([[True, False, False, True], [False, True, False, False]])
+    with pytest.raises(ModelError, match="dtype"):
+        masked_sensor_loss(x, x_hat.double(), mask)
+    with pytest.raises(ModelError, match="device"):
+        masked_sensor_loss(x, x_hat, torch.ones(2, 4, dtype=torch.bool, device="meta"))
+    with pytest.raises(ModelError, match="allow_empty"):
+        masked_sensor_loss(x, x_hat, mask, allow_empty="yes")
+
+    target = torch.randn(4, 3)
+    with pytest.raises(ModelError, match="dtype"):
+        gaussian_nll(target.double(), target, torch.zeros(4, 3))
+    with pytest.raises(ModelError, match="floating-point"):
+        gaussian_nll(torch.zeros(4, 3, dtype=torch.long), target, torch.zeros(4, 3))
+    with pytest.raises(ModelError, match="device"):
+        gaussian_nll(target, torch.zeros(4, 3, device="meta"), torch.zeros(4, 3))
+
+
+def test_stage2_loss_and_cross_stage_dtype_device_guards():
+    v, e = torch.randn(4, 12), torch.randn(4, 14)
+    v_mu, e_mu = torch.randn(4, 12), torch.randn(4, 14)
+    v_lv, e_lv = torch.full((4, 12), -2.0), torch.full((4, 14), -2.0)
+    loss = StageTwoLoss()
+    with pytest.raises(ModelError, match="dtype"):
+        loss(v, v_mu.double(), v_lv, e, e_mu, e_lv)
+    with pytest.raises(ModelError, match="device"):
+        loss(torch.zeros(4, 12, device="meta"), v_mu, v_lv, e, e_mu, e_lv)
+    with pytest.raises(ModelError, match="dtype"):
+        loss(v, v_mu, v_lv, e, e_mu, e_lv, z_gt=torch.randn(4, 6).double(),
+             z_sens=torch.randn(4, 6).double())
+
+    consistency = CrossStageConsistency(eta=0.5)
+    with pytest.raises(ModelError, match="dtype"):
+        consistency(torch.randn(3, 6), torch.randn(3, 6).double())
+    with pytest.raises(ModelError, match="device"):
+        consistency(torch.zeros(3, 6, device="meta"), torch.randn(3, 6))
+
+    scalar = torch.tensor(1.0)
+    with pytest.raises(ModelError, match="dtype"):
+        end_to_end_loss(scalar.double(), scalar, scalar)
+    with pytest.raises(ModelError, match="0-D"):
+        end_to_end_loss(torch.ones(2), scalar, scalar)
+    with pytest.raises(ModelError, match="device"):
+        end_to_end_loss(torch.tensor(1.0, device="meta"), scalar, scalar)
+    with pytest.raises(ModelError, match="floating-point"):
+        end_to_end_loss(torch.tensor(1), scalar, scalar)
+
+
+def test_stage2_dtype_device_and_head_handoff_guards():
+    torch.manual_seed(0)
+    model = Stage2({"m1": 3}, d_v=12, d_e=14)
+    x, xy, age = torch.randn(2, 3), torch.rand(2, 2), torch.rand(2)
+    with pytest.raises(ModelError, match="floating-point"):
+        model([("m1", torch.ones(2, 3, dtype=torch.long), xy, age)])
+    with pytest.raises(ModelError, match="dtype"):
+        model([("m1", x.double(), xy, age)])
+    with pytest.raises(ModelError, match="device"):
+        model([("m1", torch.zeros(2, 3, device="meta"), xy, age)])
+    with pytest.raises(ModelError, match="dtype"):
+        model([("m1", x, xy.double(), age)])
+    with pytest.raises(ModelError, match="dtype"):
+        model([("m1", x, xy, age.double())])
+
+    text_model = Stage2({"m1": 3}, d_v=12, d_e=14, text_embed_dim=8)
+    with pytest.raises(ModelError, match="dtype"):
+        text_model([("m1", x, xy, age)], text_embedding=torch.randn(2, 8).double())
+    with pytest.raises(ModelError, match="device"):
+        text_model([("m1", x, xy, age)],
+                   text_embedding=torch.zeros(2, 8, device="meta"))
+
+    out = model([("m1", x, xy, age)])
+    with pytest.raises(ModelError, match="dtype"):
+        model.sample_state({**out, "v_mu": out["v_mu"].double()})
+    with pytest.raises(ModelError, match="device"):
+        model.sample_state({**out, "v_mu": torch.zeros(2, 12, device="meta")})
+    with pytest.raises(ModelError, match="dtype"):
+        model.sigma({**out, "v_log_var": out["v_log_var"].double()})
+    with pytest.raises(ModelError, match="device"):
+        model.sigma({**out, "v_log_var": torch.zeros(2, 12, device="meta")})
+
+    features = FourierFeatures(bands=2)
+    with pytest.raises(ModelError, match="dtype"):
+        features(xy.double())
+    with pytest.raises(ModelError, match="device"):
+        features(torch.zeros(2, 2, device="meta"))
+    staleness = StalenessEmbedding(dim=4)
+    with pytest.raises(ModelError, match="dtype"):
+        staleness(age.double())
+    with pytest.raises(ModelError, match="device"):
+        staleness(torch.zeros(2, device="meta"))
+
+
+def test_stage3_dtype_and_prompt_handoff_guards():
+    z, z_base = torch.randn(8, 6), torch.randn(8, 6)
+    with pytest.raises(ModelError, match="floating-point"):
+        factor_attribution(z.long(), z_base)
+    with pytest.raises(ModelError, match="dtype"):
+        factor_attribution(z, z_base.double())
+    with pytest.raises(ModelError, match="device"):
+        factor_attribution(z, torch.zeros(8, 6, device="meta"))
+    with pytest.raises(ModelError, match="floating-point"):
+        vulnerable_units(torch.zeros(4, dtype=torch.long))
+
+    typology = Typology(
+        np.array([0.5, 0.5]), np.zeros((2, 6)),
+        np.stack([np.eye(6), np.eye(6)]), 2, "full",
+    )
+    with pytest.raises(ModelError, match="integer"):
+        typology.extent(np.array([0.0, 1.0]))
+    with pytest.raises(ModelError, match="labels"):
+        typology.extent(np.array([0, 2]))
+
+    unit = {
+        "index": 0, "R": 0.2, "sigma": 0.1, "species": "Platanus",
+        "phi": [0.0] * 6, "V": [0.0], "E": [0.0],
+    }
+    context = ClusterContext(
+        cluster=0, weight=0.5, mean=[0.0] * 6,
+        covariance=np.eye(6).tolist(), extent={"n_units": 1.0}, units=[unit],
+    )
+    assert "Evidence:" in build_prompt(context, 1)
+    with pytest.raises(ModelError, match="history"):
+        build_prompt(context, 1, history="prior reasoning")
+    with pytest.raises(ModelError, match="history"):
+        build_prompt(context, 1, history=[1])
+    with pytest.raises(ModelError, match="cluster"):
+        build_prompt(ClusterContext(
+            cluster=-1, weight=0.5, mean=[0.0] * 6,
+            covariance=np.eye(6).tolist(), extent={"n_units": 1.0}, units=[unit],
+        ), 1)
+    for key, value, match in (
+        ("sigma", float("nan"), "sigma"),
+        ("species", 7, "species"),
+        ("phi", [0.0] * 5, "phi"),
+    ):
+        bad_context = ClusterContext(
+            cluster=0, weight=0.5, mean=[0.0] * 6,
+            covariance=np.eye(6).tolist(), extent={"n_units": 1.0},
+            units=[dict(unit, **{key: value})],
+        )
+        with pytest.raises(ModelError, match=match):
+            build_prompt(bad_context, 1)
     with pytest.raises(ValueError):
         build_prompt(context, 4)
     with pytest.raises(ModelError, match="level"):
