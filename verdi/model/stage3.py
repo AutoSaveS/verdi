@@ -686,13 +686,43 @@ def build_prompt(context: ClusterContext, level: int,
                     stage=_STAGE,
                     field=f"context.units[{key}]",
                 )
-        if len(unit["phi"]) != len(LATENT_FACTORS):
+        index = require_positive_int(
+            unit["index"], name="unit.index", stage=_STAGE, minimum=0
+        )
+        unit_r = require_real(unit["R"], name="unit.R", stage=_STAGE)
+        unit_sigma = require_real(
+            unit["sigma"], name="unit.sigma", stage=_STAGE, minimum=0.0
+        )
+        if not isinstance(unit["species"], str) or not unit["species"].strip():
             raise ModelError(
-                f"unit {unit.get('index')} must carry {len(LATENT_FACTORS)} "
-                f"attribution values, got {len(unit['phi'])}",
+                "unit.species must be a non-empty species name",
+                stage=_STAGE,
+                field="context.units.species",
+                value=unit["species"],
+            )
+        if isinstance(unit["phi"], (str, bytes)):
+            raise ModelError(
+                "unit.phi must be a sequence of attribution values",
                 stage=_STAGE,
                 field="context.units.phi",
-                value=len(unit["phi"]),
+                value=type(unit["phi"]).__name__,
+            )
+        try:
+            unit_phi = list(unit["phi"])
+        except TypeError:
+            raise ModelError(
+                "unit.phi must be a sequence of attribution values",
+                stage=_STAGE,
+                field="context.units.phi",
+                value=type(unit["phi"]).__name__,
+            ) from None
+        if len(unit_phi) != len(LATENT_FACTORS):
+            raise ModelError(
+                f"unit {index} must carry {len(LATENT_FACTORS)} "
+                f"attribution values, got {len(unit_phi)}",
+                stage=_STAGE,
+                field="context.units.phi",
+                value=len(unit_phi),
             )
         lines.append(
             f"- unit {unit['index']}: R={unit['R']:.2f}, sigma={unit['sigma']:.2f}, "
