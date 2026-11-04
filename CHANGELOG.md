@@ -161,9 +161,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their contract checks before computation and raise `ModelError` with the
   stage and field named, instead of surfacing bare shape/broadcast errors,
   silently skipping empty masks/pair sets, or letting NaN/inf losses reach the
-  optimiser. `verdi/model/stage3.py` supports every declared covariance type
+  optimiser. Handoffs also reject mixed floating dtypes, cross-device tensors
+  and non-floating inputs before any arithmetic; the end-to-end loss requires
+  finite floating scalars with matching dtype/device, and `weak_supervision_align`
+  / `masked_sensor_loss` require their flags to be booleans.
+  `verdi/model/stage3.py` supports every declared covariance type
   (`full`, `tied`, `diag`, `spherical`) through `Typology.component_covariance`
-  and preserves the expanded covariance in `ClusterContext`.
+  and preserves the expanded covariance in `ClusterContext`; `_as_numpy`
+  converts malformed arrays into `ModelError` naming the field.
 
 - `verdi/data/schema.py`, `standardize.py`, `grid.py`, `census.py` and
   `partition.py` now raise `DataError` with the offending column or argument

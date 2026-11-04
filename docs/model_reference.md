@@ -16,6 +16,11 @@ the observed shape or value. The shared guards live in
 | `require_tensor` | Anything that is not a `torch.Tensor` |
 | `require_shape` | Wrong rank or wrong extent on a named dimension |
 | `require_same_shape` | Tensors that must match element-wise but do not |
+| `require_dtype` | A tensor of the wrong dtype, or a non-floating tensor when `floating=True` |
+| `require_floating` | Integer, boolean or complex tensors where arithmetic expects floats |
+| `require_device` | A tensor on a different device from the model parameter or reference |
+| `require_same_dtype` | Two tensors that must share one dtype but do not |
+| `require_same_device` | Two tensors that must share one device but do not |
 | `require_batch` | Empty batches and mismatched batch dimensions |
 | `require_finite` | `NaN` or infinite entries |
 | `require_finite_loss` | A non-finite loss scalar; the error names the term |
