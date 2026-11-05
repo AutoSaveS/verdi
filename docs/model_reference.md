@@ -152,16 +152,28 @@ naming the `stage`, `field` and observed shape or value:
 * **Stage 2**: the modality table must be non-empty with positive widths,
   `query_tokens >= 3` and `d_model` divisible by `heads`; every observation
   `(x_n, xy_n, age_days)` must match the batch size, declared modality width,
-  `(B, 2)` coordinates and `(B,)` ages, with finite values; an episode needs at
-  least one observation; `text_embedding` must match `(B, text_embed_dim)`;
-  `make_mask` checks `ratio in [0, 1]` and positive dimensions; `sample_state`
-  and `sigma` check the Gaussian heads.
-* **Stage 3**: `phi` is `(N, 6)` and finite; a `Typology` needs strictly
-  positive component weights summing to 1, matching means and covariance
-  layouts for `full`, `tied`, `diag` or `spherical` (expanded by
+  `(B, 2)` coordinates and `(B,)` ages, with finite values and the model's
+  floating dtype/device; an episode needs at least one observation;
+  `text_embedding` must match `(B, text_embed_dim)`, dtype/device and finite
+  values; `FourierFeatures`, `StalenessEmbedding` and `ModalityProjection`
+  check their coordinate/age/feature dtype and device against their buffers
+  and weights; `forward` checks the head shapes `(B, d_v)`, `(B, d_e)`,
+  `(B, 1)` and `(B, N, d_model)`; `make_mask` checks `ratio in [0, 1]` and
+  positive dimensions; `sample_state` and `sigma` check the Gaussian heads'
+  shapes, dtype, device and finiteness.
+* **Stage 3**: `phi` is `(N, 6)` and finite with `z`/`z_base` sharing dtype and
+  device; `vulnerable_units` requires a floating finite `r_hat`; a `Typology`
+  needs strictly positive component weights summing to 1, matching means and
+  covariance layouts for `full`, `tied`, `diag` or `spherical` (expanded by
   `Typology.component_covariance` and preserved in `ClusterContext`);
-  `compile_context` requires aligned per-unit vectors and matrices; prompt
-  `level` is 1-3 and the cascade length lies in `[1, 3]`.
+  `Typology.extent` requires integer labels inside `[0, n_components)` and
+  finite coordinates; `compile_context` requires aligned per-unit finite
+  vectors/matrices, non-empty string species names and finite coordinates;
+  `_as_numpy` converts malformed arrays into `ModelError` naming the field;
+  prompt `level` is 1-3, `context.cluster` is a non-negative integer, each unit
+  carries finite `R`/`sigma`/`phi` values and a string species, `history` is a
+  sequence of strings (never a bare string), and the cascade length lies in
+  `[1, 3]`.
 
 ## Loss guards
 
@@ -170,12 +182,13 @@ violation surfaces as `ModelError` rather than as a silent NaN:
 
 | Term | Guard |
 |---|---|
-| `kl_to_standard_normal`, `total_correlation` | Gaussian factor shapes (`(B, K)`) and finiteness |
-| `weak_supervision_align` | Non-empty pair sets of in-range integer indices; `allow_empty=True` opts into a zero |
-| `masked_sensor_loss` | `mask` boolean with the state shape and at least one `True` position; `allow_empty=True` opts into a zero |
-| `StageOneLoss`, `StageTwoLoss` | `r_star`/`r_hat` and `z_gt`/`z_sens` supplied in pairs; loss weights and `eta` finite and non-negative |
-| `CrossStageConsistency`, `end_to_end_loss` | Positive finite `eta`, non-negative finite stage weights |
-| every term | A NaN or infinite result raises `ModelError` naming the offending term (`require_finite_loss`) |
+| `kl_to_standard_normal`, `total_correlation` | Floating Gaussian factor tensors of shape `(B, K)` sharing dtype/device and finiteness |
+| `weak_supervision_align` | Floating `z`; non-empty pair sets of in-range integer indices on `z`'s device; `allow_empty` must be a bool, and `True` opts into a zero |
+| `masked_sensor_loss` | Floating `x`/`x_hat` of one dtype/device; `mask` boolean on the same device with the state shape and at least one `True` position; `allow_empty` must be a bool, and `True` opts into a zero |
+| `gaussian_nll` | Floating `target`, `mu` and `log_var` sharing shape, dtype and device |
+| `StageOneLoss`, `StageTwoLoss` | All state, Gaussian, latent and resilience tensors share one floating dtype and device; `r_star`/`r_hat` and `z_gt`/`z_sens` supplied in pairs; loss weights and `eta` finite and non-negative |
+| `CrossStageConsistency`, `end_to_end_loss` | Non-negative finite `eta`; non-negative finite stage weights; both latent inputs share dtype/device; end-to-end terms are finite floating scalars sharing dtype/device |
+| every term | A non-floating or NaN/infinite result raises `ModelError` naming the offending term (`require_finite_loss`) |
 
 See [labels.md](labels.md) for the label contract and
 [processing.md](processing.md) for the data guards the stages consume.
