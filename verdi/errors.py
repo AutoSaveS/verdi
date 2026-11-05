@@ -4,11 +4,13 @@ All errors raised by the package derive from :class:`VerdiError`, so calling
 code can catch one base class. :class:`ConfigError` is the error produced by
 ``verdi.config`` when a setting is missing, malformed or inconsistent;
 :class:`DataError` is raised by the data layer, :class:`LabelError` by the
-proxy-label builders and their fusion strategies, and :class:`ModelError` by
+proxy-label builders and their fusion strategies, :class:`ModelError` by
 the model stages and loss terms when a tensor, mask or handoff breaks its
-contract. Each records the offending field, the rejected value and every
-problem found in a validation pass, so a failure points at the fix instead of
-surfacing later in the model code.
+contract, and :class:`MetricError` by the evaluation metrics when an array,
+probability, statistic or metric suite violates its contract. Each records the
+offending field, the rejected value and every problem found in a validation
+pass, so a failure points at the fix instead of surfacing later in the model
+code.
 
 Every class carries a stable machine-readable :attr:`VerdiError.code`, and
 :data:`ERROR_CODES` maps each code back to its class. The codes are part of
@@ -24,7 +26,8 @@ Class             Code
 ``DataError``     ``VERDI_DATA_ERROR``
 ``LabelError``    ``VERDI_LABEL_ERROR``
 ``ModelError``    ``VERDI_MODEL_ERROR``
-================  =========================
+``MetricError``   ``VERDI_METRIC_ERROR``
+================  ======================
 """
 
 from __future__ import annotations
