@@ -29,6 +29,7 @@ from .errors import (
     ConfigError,
     DataError,
     LabelError,
+    MetricError,
     ModelError,
     VerdiError,
 )
@@ -57,6 +58,7 @@ __all__ = [
     "DataError",
     "ERROR_CODES",
     "LabelError",
+    "MetricError",
     "ModelError",
     "VerdiError",
 ]

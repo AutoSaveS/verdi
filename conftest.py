@@ -113,6 +113,33 @@ def rng() -> np.random.Generator:
 
 
 @pytest.fixture
+def assert_structured_error():
+    """Return a helper asserting that a callable raises one structured error.
+
+    The helper checks the concrete exception class, its stable ``code``, the
+    JSON-friendly :meth:`VerdiError.to_dict` payload and any named attributes
+    supplied by the test, then returns the error for further assertions.
+    """
+    from verdi.errors import VerdiError
+
+    def check(error_type, call, *, code=None, **attributes):
+        with pytest.raises(error_type) as excinfo:
+            call()
+        error = excinfo.value
+        assert isinstance(error, VerdiError)
+        assert error.code == (code or error_type.code)
+        payload = error.to_dict()
+        assert payload["type"] == type(error).__name__
+        assert payload["code"] == error.code
+        assert isinstance(payload["context"], dict)
+        for name, value in attributes.items():
+            assert getattr(error, name) == value
+        return error
+
+    return check
+
+
+@pytest.fixture
 def default_config():
     """The immutable default ``verdi.Config`` (paper values)."""
     from verdi.config import Config
