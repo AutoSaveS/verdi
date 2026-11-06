@@ -39,6 +39,7 @@ __all__ = [
     "DataError",
     "ERROR_CODES",
     "LabelError",
+    "MetricError",
     "ModelError",
     "VerdiError",
     "format_problems",
@@ -348,6 +349,74 @@ class ModelError(VerdiError, ValueError):
         return cls(message, stage=stage, field=field, problems=items)
 
 
+class MetricError(VerdiError, ValueError):
+    """An evaluation metric input, statistic or metric suite breaks its contract.
+
+    Raised by :mod:`verdi.eval.metrics` when an array is empty, non-numeric,
+    non-finite or differently sized, a probability or truth value is out of
+    range, a scalar argument is malformed, or one or more metrics fail inside
+    :func:`verdi.eval.metrics.aggregate_metrics`. ``partial`` carries the
+    metrics that did complete so a partially failed suite still reports useful
+    scores alongside every problem.
+
+    ``MetricError`` also derives from :class:`ValueError`, so callers that
+    guarded the metric formulas with ``except ValueError`` keep working while
+    the message now names the metric, the field and the offending value.
+    """
+
+    code: str = "VERDI_METRIC_ERROR"
+    default_header: str = "invalid metric inputs"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        metric: Optional[str] = None,
+        field: Optional[str] = None,
+        value: Optional[object] = None,
+        partial: Optional[Mapping[str, float]] = None,
+        problems: Optional[Sequence[str]] = None,
+    ) -> None:
+        context: dict = {}
+        if metric is not None:
+            context["metric"] = metric
+        if field is not None:
+            context["field"] = field
+        if value is not None:
+            context["value"] = value
+        if partial:
+            context["partial"] = dict(partial)
+        super().__init__(message, context=context)
+        self.metric = metric
+        self.field = field
+        self.value = value
+        self.partial: Dict[str, float] = dict(partial) if partial else {}
+        self.problems: Tuple[str, ...] = tuple(problems) if problems else ()
+
+    @classmethod
+    def from_problems(
+        cls,
+        problems: Iterable[str],
+        *,
+        header: Optional[str] = None,
+        metric: Optional[str] = None,
+        field: Optional[str] = None,
+        partial: Optional[Mapping[str, float]] = None,
+    ) -> "MetricError":
+        """Build one error from every problem found in a validation pass."""
+        message, items = format_problems(
+            problems,
+            header=cls.default_header if header is None else header,
+        )
+        return cls(
+            message,
+            metric=metric,
+            field=field,
+            partial=partial,
+            problems=items,
+        )
+
+
 class ConfigError(VerdiError):
     """A configuration value is missing, malformed or inconsistent.
 
@@ -407,5 +476,5 @@ class ConfigError(VerdiError):
 #: Map of every stable error code to the class that raises it.
 ERROR_CODES: Dict[str, Type[VerdiError]] = {
     cls.code: cls
-    for cls in (VerdiError, ConfigError, DataError, LabelError, ModelError)
+    for cls in (VerdiError, ConfigError, DataError, LabelError, ModelError, MetricError)
 }
