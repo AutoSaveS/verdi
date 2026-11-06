@@ -32,11 +32,15 @@ from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple, Unio
 import numpy as np
 import torch
 
+from ..errors import MetricError
+
 __all__ = [
     "ALIGNMENT_PAIRS",
     "AcceptanceCriteria",
     "LINKED_PAIRS",
+    "MetricError",
     "UNLINKED_MAX_R2",
+    "aggregate_metrics",
     "alignment_indicators",
     "c3_gap",
     "cmra",
