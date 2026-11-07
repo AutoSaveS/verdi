@@ -128,14 +128,22 @@ def _as_scalar(value: Any, name: str) -> float:
     try:
         return float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a real number, got {value!r}") from exc
+        raise MetricError(
+            f"{name} must be a real number, got {value!r}",
+            field=name,
+            value=value,
+        ) from exc
 
 
 def _require_finite_scalar(value: Any, name: str) -> float:
-    """Coerce ``value`` to a finite float or raise :class:`ValueError`."""
+    """Coerce ``value`` to a finite float or raise :class:`MetricError`."""
     scalar = _as_scalar(value, name)
     if not np.isfinite(scalar):
-        raise ValueError(f"{name} must be finite, got {scalar!r}")
+        raise MetricError(
+            f"{name} must be finite, got {scalar!r}",
+            field=name,
+            value=scalar,
+        )
     return scalar
 
 
