@@ -149,9 +149,11 @@ def _require_finite_scalar(value: Any, name: str) -> float:
 
 def _require_same_size(a: np.ndarray, name_a: str, b: np.ndarray, name_b: str) -> None:
     if a.size != b.size:
-        raise ValueError(
+        raise MetricError(
             f"{name_a} and {name_b} must have the same number of elements, "
-            f"got {a.shape} and {b.shape}"
+            f"got {a.shape} and {b.shape}",
+            field=name_a,
+            value={"expected": int(a.size), "got": int(b.size)},
         )
 
 
@@ -168,8 +170,10 @@ def _require_finite_true_values(correct: np.ndarray, name: str = "correct") -> N
     bad = ~np.isin(correct, (0.0, 1.0))
     if np.any(bad):
         example = float(correct[bad][0])
-        raise ValueError(
-            f"{name} must contain only 0/1 (or boolean) values, got {example!r}"
+        raise MetricError(
+            f"{name} must contain only 0/1 (or boolean) values, got {example!r}",
+            field=name,
+            value=example,
         )
 
 
