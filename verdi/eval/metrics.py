@@ -205,7 +205,7 @@ def r2_score(y_true: np.ndarray, y_pred: np.ndarray,
 
     Inputs are compared element-wise after flattening, so ``(n,)`` and
     ``(n, 1)`` predictions are accepted; mismatched sizes raise
-    :class:`ValueError`. ``sample_weight`` must be finite, non-negative and of
+    :class:`MetricError`. ``sample_weight`` must be finite, non-negative and of
     the same length as ``y_true``, with a positive total weight.
 
     A constant target (``SS_tot == 0``, including a single observation) has no
@@ -221,10 +221,18 @@ def r2_score(y_true: np.ndarray, y_pred: np.ndarray,
         weights = _as_1d_float(sample_weight, "sample_weight")
         _require_same_size(weights, "sample_weight", true, "y_true")
         if np.any(weights < 0.0):
-            raise ValueError("sample_weight must be non-negative")
+            raise MetricError(
+                "sample_weight must be non-negative",
+                field="sample_weight",
+                value=float(weights[weights < 0.0][0]),
+            )
         total_weight = float(weights.sum())
         if total_weight <= 0.0:
-            raise ValueError("sample_weight must have a positive sum")
+            raise MetricError(
+                "sample_weight must have a positive sum",
+                field="sample_weight",
+                value=total_weight,
+            )
         mean = float(np.average(true, weights=weights))
         ss_res = float(np.sum(weights * (true - pred) ** 2))
         ss_tot = float(np.sum(weights * (true - mean) ** 2))
