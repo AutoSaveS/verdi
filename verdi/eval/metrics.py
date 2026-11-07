@@ -63,12 +63,43 @@ __all__ = [
 # Input validation helpers
 # --------------------------------------------------------------------------
 
+def _metric(name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Tag validation errors with the public metric name that raised them.
+
+    Helpers attach the offending ``field`` and ``value`` but do not know which
+    public metric called them; this decorator fills in ``metric`` on the way
+    out and converts any stray :class:`ValueError` into a :class:`MetricError`
+    so callers always receive the structured type.
+    """
+
+    def decorate(function: Callable[..., Any]) -> Callable[..., Any]:
+        @wraps(function)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return function(*args, **kwargs)
+            except MetricError as exc:
+                if exc.metric is None:
+                    exc.metric = name
+                    exc.context["metric"] = name
+                raise
+            except ValueError as exc:
+                raise MetricError(str(exc), metric=name) from exc
+
+        return wrapper
+
+    return decorate
+
+
 def _as_float_array(values: Any, name: str, *, allow_scalar: bool = False) -> np.ndarray:
-    """Coerce ``values`` to a finite float array or raise :class:`ValueError`."""
+    """Coerce ``values`` to a finite float array or raise :class:`MetricError`."""
     try:
         array = np.asarray(values, dtype=float)
     except (TypeError, ValueError) as exc:  # pragma: no cover - defensive
-        raise ValueError(f"{name} must be numeric, got {type(values).__name__}") from exc
+        raise MetricError(
+            f"{name} must be numeric, got {type(values).__name__}",
+            field=name,
+            value=type(values).__name__,
+        ) from exc
     if array.ndim == 0 and not allow_scalar:
         raise ValueError(f"{name} must be an array, got the scalar {array.item()!r}")
     if array.size == 0:
