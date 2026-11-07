@@ -181,12 +181,14 @@ def _require_finite_true_values(correct: np.ndarray, name: str = "correct") -> N
 # Prediction metrics
 # --------------------------------------------------------------------------
 
+@_metric("safe_ratio")
 def safe_ratio(numerator: float, denominator: float, *,
                default: float = float("nan")) -> float:
     """Divide ``numerator`` by ``denominator`` with explicit zero-division semantics.
 
     A non-finite operand or a zero denominator yields ``default`` (``nan`` by
-    default) instead of ``inf`` or a :class:`ZeroDivisionError`.
+    default) instead of ``inf`` or a :class:`ZeroDivisionError`. Malformed
+    scalar operands raise :class:`MetricError` naming the argument.
     """
     num = _as_scalar(numerator, "numerator")
     den = _as_scalar(denominator, "denominator")
@@ -196,6 +198,7 @@ def safe_ratio(numerator: float, denominator: float, *,
     return float(num / den)
 
 
+@_metric("r2_score")
 def r2_score(y_true: np.ndarray, y_pred: np.ndarray,
              sample_weight: Optional[np.ndarray] = None) -> float:
     """Coefficient of determination, ``1 - SS_res / SS_tot``.
