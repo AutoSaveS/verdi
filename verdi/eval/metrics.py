@@ -101,12 +101,20 @@ def _as_float_array(values: Any, name: str, *, allow_scalar: bool = False) -> np
             value=type(values).__name__,
         ) from exc
     if array.ndim == 0 and not allow_scalar:
-        raise ValueError(f"{name} must be an array, got the scalar {array.item()!r}")
+        raise MetricError(
+            f"{name} must be an array, got the scalar {array.item()!r}",
+            field=name,
+            value=array.item(),
+        )
     if array.size == 0:
-        raise ValueError(f"{name} is empty")
+        raise MetricError(f"{name} is empty", field=name, value=0)
     if not np.all(np.isfinite(array)):
         n_bad = int(np.count_nonzero(~np.isfinite(array)))
-        raise ValueError(f"{name} contains {n_bad} non-finite value(s)")
+        raise MetricError(
+            f"{name} contains {n_bad} non-finite value(s)",
+            field=name,
+            value=n_bad,
+        )
     return array
 
 
