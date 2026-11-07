@@ -269,6 +269,7 @@ def retention(r2_partial: float, r2_full: float) -> float:
     return safe_ratio(partial, full)
 
 
+@_metric("c3_gap")
 def c3_gap(r2_reference: float, r2_verdi: float) -> float:
     """Relative gap for acceptance criterion C3, ``(R2_ref - R2_verdi) / R2_ref``.
 
@@ -282,6 +283,7 @@ def c3_gap(r2_reference: float, r2_verdi: float) -> float:
     return safe_ratio(reference - verdi, reference)
 
 
+@_metric("cohens_d")
 def cohens_d(a: np.ndarray, b: np.ndarray, paired: bool = False) -> float:
     """Cohen's d; the paired form uses the standard deviation of the differences.
 
@@ -294,7 +296,11 @@ def cohens_d(a: np.ndarray, b: np.ndarray, paired: bool = False) -> float:
     if paired:
         _require_same_size(sample_a, "a", sample_b, "b")
         if sample_a.size < 2:
-            raise ValueError("paired cohens_d requires at least two pairs")
+            raise MetricError(
+                "paired cohens_d requires at least two pairs",
+                field="a",
+                value=int(sample_a.size),
+            )
         diff = sample_a - sample_b
         return safe_ratio(float(diff.mean()), float(diff.std(ddof=1)))
     if sample_a.size + sample_b.size < 3:
