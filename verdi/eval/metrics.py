@@ -241,18 +241,21 @@ def r2_score(y_true: np.ndarray, y_pred: np.ndarray,
     return float(1.0 - ss_res / ss_tot)
 
 
+@_metric("mae")
 def mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Mean absolute error."""
     true, pred = _paired_vectors(y_true, y_pred)
     return float(np.mean(np.abs(true - pred)))
 
 
+@_metric("rmse")
 def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Root mean squared error."""
     true, pred = _paired_vectors(y_true, y_pred)
     return float(np.sqrt(np.mean((true - pred) ** 2)))
 
 
+@_metric("retention")
 def retention(r2_partial: float, r2_full: float) -> float:
     """C2 retention, ``R^2_{k=partial} / R^2_{k=6}``.
 
