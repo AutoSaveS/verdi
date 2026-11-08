@@ -304,7 +304,11 @@ def cohens_d(a: np.ndarray, b: np.ndarray, paired: bool = False) -> float:
         diff = sample_a - sample_b
         return safe_ratio(float(diff.mean()), float(diff.std(ddof=1)))
     if sample_a.size + sample_b.size < 3:
-        raise ValueError("unpaired cohens_d requires at least three observations in total")
+        raise MetricError(
+            "unpaired cohens_d requires at least three observations in total",
+            field="a",
+            value=int(sample_a.size + sample_b.size),
+        )
     var_a = float(sample_a.var(ddof=1)) if sample_a.size > 1 else 0.0
     var_b = float(sample_b.var(ddof=1)) if sample_b.size > 1 else 0.0
     dof = sample_a.size + sample_b.size - 2
@@ -312,6 +316,7 @@ def cohens_d(a: np.ndarray, b: np.ndarray, paired: bool = False) -> float:
     return safe_ratio(float(sample_a.mean() - sample_b.mean()), pooled)
 
 
+@_metric("paired_bootstrap_ci")
 def paired_bootstrap_ci(a: np.ndarray, b: np.ndarray, n: int = 10_000,
                         level: float = 0.95, seed: int = 0) -> Tuple[float, float]:
     """Percentile bootstrap interval for the mean paired difference.
@@ -322,7 +327,11 @@ def paired_bootstrap_ci(a: np.ndarray, b: np.ndarray, n: int = 10_000,
     """
     sample_a, sample_b = _paired_vectors(a, b, "a", "b")
     if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or int(n) < 1:
-        raise ValueError(f"n must be a positive integer, got {n!r}")
+        raise MetricError(
+            f"n must be a positive integer, got {n!r}",
+            field="n",
+            value=n,
+        )
     level = _require_finite_scalar(level, "level")
     if not 0.0 < level < 1.0:
         raise ValueError(f"level must lie strictly between 0 and 1, got {level!r}")
