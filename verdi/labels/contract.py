@@ -40,6 +40,61 @@ INDEX_NAME = "grid_id"
 #: Absolute tolerance used when checking that weights sum to one.
 WEIGHT_SUM_TOL = 1e-6
 
+#: Maximum fraction of unavailable labels allowed in a fused cell or in a
+#: label frame, by default. ``1.0`` allows every cell to be all-``NaN``;
+#: smaller values reject frames or cells with too little label coverage.
+MAX_MISSING_RATIO: float = 1.0
+
+#: Maximum fraction of conflicting (disagreeing) labels allowed in a fused
+#: cell, by default. A conflict is a pair of available labels whose values
+#: differ by more than :data:`CONFLICT_TOL`. ``1.0`` disables conflict
+#: rejection; ``0.0`` rejects any pair that disagrees.
+MAX_CONFLICT_RATIO: float = 1.0
+
+#: Absolute distance above which two available label values are considered
+#: to be in conflict.
+CONFLICT_TOL: float = 0.2
+
+#: Priority order used when ``resolve_conflicts`` must pick a surviving label
+#: for a conflicting cell: the primary label ``R_C`` wins first, then ``R_B``
+#: and ``R_A``. Lower index means higher priority.
+LABEL_PRIORITY: Tuple[str, ...] = ("R_C", "R_B", "R_A")
+
+
+def validate_ratio(
+    ratio: float,
+    *,
+    name: str = "ratio",
+    upper: float = 1.0,
+) -> float:
+    """Validate a finite ratio in ``[0, upper]`` and return it as a float.
+
+    Missing and conflict ratios are fractions of cells or label pairs, so a
+    negative or non-finite value is always a programming mistake and a value
+    above ``upper`` cannot be satisfied by any input.
+    """
+    value = validate_tolerance(ratio, name=name)
+    if value > upper:
+        raise LabelError(
+            f"{name} must lie in [0, {upper:g}], got {ratio!r}",
+            label=name,
+            value=ratio,
+            problems=[f"{name} exceeds its upper bound {upper:g}: {ratio!r}"],
+        )
+    return value
+
+
+def validate_conflict_tol(tol: float) -> float:
+    """Validate the tolerance that separates agreement from label conflict.
+
+    Values outside ``[0, 1]`` are rejected: a negative tolerance would make
+    every pair conflict, and one above the label range would make no pair
+    conflict at all.
+    """
+    return validate_ratio(
+        tol, name="conflict_tol", upper=LABEL_BOUNDS[1] - LABEL_BOUNDS[0]
+    )
+
 
 def _is_numeric(series: pd.Series) -> bool:
     """True for real-valued columns; booleans are not label values."""
