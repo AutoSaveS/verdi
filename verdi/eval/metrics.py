@@ -366,12 +366,21 @@ def _require_torch_batch(tensor: Any, name: str) -> torch.Tensor:
             value=0,
         )
     if tensor.numel() == 0:
-        raise ValueError(f"{name} is empty (shape {tuple(tensor.shape)})")
+        raise MetricError(
+            f"{name} is empty (shape {tuple(tensor.shape)})",
+            field=name,
+            value=list(tensor.shape),
+        )
     if not bool(torch.isfinite(tensor).all()):
-        raise ValueError(f"{name} contains non-finite values")
+        raise MetricError(
+            f"{name} contains non-finite values",
+            field=name,
+            value="non-finite",
+        )
     return tensor
 
 
+@_metric("cmra")
 def cmra(stage1, v: torch.Tensor, e: torch.Tensor) -> float:
     """Cross-modal reconstruction accuracy.
 
