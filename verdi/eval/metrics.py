@@ -466,11 +466,19 @@ def cross_modal_pair_checks(
     """
     linked: Dict[Tuple[str, str], float] = dict(LINKED_PAIRS if thresholds is None else thresholds)
     if not linked:
-        raise ValueError("at least one linked pair threshold is required")
+        raise MetricError(
+            "at least one linked pair threshold is required",
+            field="thresholds",
+            value={},
+        )
     resolved_linked: Dict[Tuple[str, str], float] = {}
     for pair, threshold in linked.items():
         if len(tuple(pair)) != 2:
-            raise ValueError(f"linked pair {pair!r} must name exactly two modalities")
+            raise MetricError(
+                f"linked pair {pair!r} must name exactly two modalities",
+                field="thresholds",
+                value=pair,
+            )
         key = (str(pair[0]), str(pair[1]))
         resolved_linked[key] = _require_finite_scalar(
             threshold, f"thresholds[{key[0]}-{key[1]}]"
@@ -482,7 +490,11 @@ def cross_modal_pair_checks(
     unlinked_pairs: list[Tuple[str, str]] = []
     for pair in unlinked:
         if len(tuple(pair)) != 2:
-            raise ValueError(f"unlinked pair {pair!r} must name exactly two modalities")
+            raise MetricError(
+                f"unlinked pair {pair!r} must name exactly two modalities",
+                field="unlinked",
+                value=pair,
+            )
         key = (str(pair[0]), str(pair[1]))
         if key in resolved_linked or key[::-1] in resolved_linked:
             raise ValueError(f"pair {key} cannot be both linked and unlinked")
