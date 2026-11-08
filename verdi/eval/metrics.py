@@ -497,7 +497,11 @@ def cross_modal_pair_checks(
             )
         key = (str(pair[0]), str(pair[1]))
         if key in resolved_linked or key[::-1] in resolved_linked:
-            raise ValueError(f"pair {key} cannot be both linked and unlinked")
+            raise MetricError(
+                f"pair {key} cannot be both linked and unlinked",
+                field="unlinked",
+                value=list(key),
+            )
         unlinked_pairs.append(key)
 
     def lookup(pair: Tuple[str, str]) -> float:
@@ -509,8 +513,10 @@ def cross_modal_pair_checks(
             raise KeyError(f"no reconstruction R^2 for pair {pair}")
         value = _as_scalar(raw, f"r2[{pair[0]}-{pair[1]}]")
         if not np.isfinite(value):
-            raise ValueError(
-                f"reconstruction R^2 for pair {pair[0]}-{pair[1]} must be finite, got {value!r}"
+            raise MetricError(
+                f"reconstruction R^2 for pair {pair[0]}-{pair[1]} must be finite, got {value!r}",
+                field=f"r2[{pair[0]}-{pair[1]}]",
+                value=value,
             )
         return value
 
@@ -539,6 +545,7 @@ def _distribution_score(weights: np.ndarray, n_components: int) -> float:
     return float(np.clip(1.0 - entropy, 0.0, 1.0))
 
 
+@_metric("dci_scores")
 def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) -> Dict[str, float]:
     """Disentanglement, completeness and informativeness (DCI; Supplementary Section S5.1).
 
