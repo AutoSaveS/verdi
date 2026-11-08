@@ -392,8 +392,10 @@ def cmra(stage1, v: torch.Tensor, e: torch.Tensor) -> float:
     v = _require_torch_batch(v, "v")
     e = _require_torch_batch(e, "e")
     if v.shape[0] != e.shape[0]:
-        raise ValueError(
-            f"v and e must share a batch dimension, got {tuple(v.shape)} and {tuple(e.shape)}"
+        raise MetricError(
+            f"v and e must share a batch dimension, got {tuple(v.shape)} and {tuple(e.shape)}",
+            field="e",
+            value=list(e.shape),
         )
     scores = []
     with torch.no_grad():
@@ -413,6 +415,7 @@ def cmra(stage1, v: torch.Tensor, e: torch.Tensor) -> float:
     return float(np.mean(scores))
 
 
+@_metric("cmrg")
 def cmrg(r2_pretrained: float, r2_scratch: float) -> float:
     """Cross-modal reconstruction gain, ``R^2_pretrained - R^2_scratch``.
 
@@ -440,6 +443,7 @@ LINKED_PAIRS: Dict[Tuple[str, str], float] = {
 UNLINKED_MAX_R2 = 0.15
 
 
+@_metric("cross_modal_pair_checks")
 def cross_modal_pair_checks(
     r2: Dict[Tuple[str, str], float],
     unlinked: Sequence[Tuple[str, str]] = (("m3", "m6"),),
