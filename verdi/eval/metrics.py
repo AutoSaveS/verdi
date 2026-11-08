@@ -334,7 +334,11 @@ def paired_bootstrap_ci(a: np.ndarray, b: np.ndarray, n: int = 10_000,
         )
     level = _require_finite_scalar(level, "level")
     if not 0.0 < level < 1.0:
-        raise ValueError(f"level must lie strictly between 0 and 1, got {level!r}")
+        raise MetricError(
+            f"level must lie strictly between 0 and 1, got {level!r}",
+            field="level",
+            value=level,
+        )
     rng = np.random.default_rng(seed)
     diff = sample_a - sample_b
     draws = rng.choice(diff, size=(int(n), diff.size), replace=True).mean(axis=1)
@@ -350,9 +354,17 @@ def paired_bootstrap_ci(a: np.ndarray, b: np.ndarray, n: int = 10_000,
 def _require_torch_batch(tensor: Any, name: str) -> torch.Tensor:
     """Validate a non-empty, finite torch batch tensor."""
     if not torch.is_tensor(tensor):
-        raise ValueError(f"{name} must be a torch.Tensor, got {type(tensor).__name__}")
+        raise MetricError(
+            f"{name} must be a torch.Tensor, got {type(tensor).__name__}",
+            field=name,
+            value=type(tensor).__name__,
+        )
     if tensor.ndim == 0:
-        raise ValueError(f"{name} must be a batched tensor, got a scalar")
+        raise MetricError(
+            f"{name} must be a batched tensor, got a scalar",
+            field=name,
+            value=0,
+        )
     if tensor.numel() == 0:
         raise ValueError(f"{name} is empty (shape {tuple(tensor.shape)})")
     if not bool(torch.isfinite(tensor).all()):
