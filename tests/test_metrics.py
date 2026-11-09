@@ -11,6 +11,8 @@ from verdi.eval.metrics import (
     LINKED_PAIRS,
     UNLINKED_MAX_R2,
     AcceptanceCriteria,
+    MetricError,
+    aggregate_metrics,
     alignment_indicators,
     c3_gap,
     cmrg,
@@ -106,6 +108,115 @@ def test_safe_ratio_zero_division_semantics():
     assert np.isnan(safe_ratio(1.0, np.inf))
     with pytest.raises(ValueError):
         safe_ratio("not-a-number", 1.0)
+
+
+def test_metric_validation_errors_are_structured_and_named():
+    from verdi.errors import ERROR_CODES, VerdiError
+
+    assert issubclass(MetricError, VerdiError)
+    assert issubclass(MetricError, ValueError)
+    assert ERROR_CODES["VERDI_METRIC_ERROR"] is MetricError
+
+    with pytest.raises(MetricError) as mismatch:
+        r2_score(np.arange(4.0), np.arange(3.0))
+    error = mismatch.value
+    assert error.metric == "r2_score"
+    assert error.field == "y_true"
+    assert error.code == "VERDI_METRIC_ERROR"
+    assert error.to_dict()["context"]["metric"] == "r2_score"
+    assert error.to_dict()["type"] == "MetricError"
+
+    with pytest.raises(MetricError) as empty:
+        expected_calibration_error(np.array([]), np.array([]))
+    assert empty.value.metric == "expected_calibration_error"
+    assert empty.value.field == "probabilities"
+    assert "empty" in str(empty.value)
+
+    with pytest.raises(MetricError) as scalar:
+        safe_ratio("not-a-number", 1.0)
+    assert scalar.value.metric == "safe_ratio"
+    assert scalar.value.field == "numerator"
+    assert scalar.value.value == "not-a-number"
+
+    aggregated = MetricError.from_problems(
+        ["first metric", "second metric"],
+        metric="aggregate_metrics",
+        partial={"mae": 0.25},
+    )
+    assert aggregated.problems == ("first metric", "second metric")
+    assert aggregated.partial == {"mae": 0.25}
+    assert "  - first metric" in str(aggregated)
+    with pytest.raises(ValueError):
+        MetricError.from_problems([])
+
+
+def test_aggregate_metrics_returns_finite_scores_and_collects_partial_failures():
+    result = aggregate_metrics({
+        "mae": lambda: 0.25,
+        "rmse": 0.5,
+    })
+    assert result == {"mae": 0.25, "rmse": 0.5}
+
+    calls = []
+
+    def good():
+        calls.append("good")
+        return 0.4
+
+    def boom():
+        calls.append("boom")
+        raise RuntimeError("backend unavailable")
+
+    def undefined():
+        calls.append("undefined")
+        return retention(0.5, 0.0)
+
+    with pytest.raises(MetricError) as failed:
+        aggregate_metrics({
+            "good": good,
+            "boom": boom,
+            "retention": undefined,
+            "rmse": lambda: 0.5,
+        })
+    error = failed.value
+    assert error.metric == "aggregate_metrics"
+    assert error.partial == {"good": 0.4, "rmse": 0.5}
+    assert set(calls) == {"good", "boom", "undefined"}
+    assert len(error.problems) == 2
+    assert any("boom" in problem and "RuntimeError" in problem for problem in error.problems)
+    assert any("retention" in problem and "NaN" in problem for problem in error.problems)
+
+    # The NaN from an undefined ratio can be retained explicitly instead.
+    kept = aggregate_metrics(
+        {"retention": lambda: retention(0.5, 0.0)},
+        allow_nan=True,
+    )
+    assert set(kept) == {"retention"} and np.isnan(kept["retention"])
+
+    with pytest.raises(MetricError) as infinite:
+        aggregate_metrics({"gain": lambda: float("inf")}, allow_nan=True)
+    assert infinite.value.partial == {}
+    assert any("gain" in problem for problem in infinite.value.problems)
+
+
+def test_aggregate_metrics_rejects_empty_or_malformed_inputs():
+    with pytest.raises(MetricError) as empty:
+        aggregate_metrics({})
+    assert empty.value.metric == "aggregate_metrics"
+    assert empty.value.field == "metrics"
+
+    with pytest.raises(MetricError) as not_mapping:
+        aggregate_metrics([0.1, 0.2])  # type: ignore[arg-type]
+    assert not_mapping.value.field == "metrics"
+
+    with pytest.raises(MetricError) as blank_name:
+        aggregate_metrics({"": lambda: 1.0, "good": lambda: 2.0})
+    assert blank_name.value.partial == {"good": 2.0}
+    assert any("non-empty string" in problem for problem in blank_name.value.problems)
+
+    with pytest.raises(MetricError) as boolean:
+        aggregate_metrics({"flag": lambda: True})
+    assert any("boolean" in problem for problem in boolean.value.problems)
 
 
 def test_retention_and_c3_gap_handle_zero_denominators():
