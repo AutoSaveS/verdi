@@ -914,7 +914,89 @@ class AcceptanceCriteria:
         value = _as_scalar(retention_value, "retention_value")
         return bool(np.isfinite(value) and value >= self.retention_threshold)
 
+    @_metric("c3")
     def c3(self, gap: float) -> bool:
         """Relative R^2 gap below 5 % against the discriminative reference."""
         value = _as_scalar(gap, "gap")
         return bool(np.isfinite(value) and value < self.c3_gap_threshold)
+
+
+MetricFactory = Union[Callable[[], Any], float, int]
+
+
+@_metric("aggregate_metrics")
+def aggregate_metrics(
+    metrics: Mapping[str, MetricFactory],
+    *,
+    allow_nan: bool = False,
+) -> Dict[str, float]:
+    """Evaluate a named mapping of metric callables, reporting partial failures together.
+
+    Each entry is either a zero-argument callable or a pre-computed number.
+    Every entry runs even when an earlier one fails, so one ``MetricError``
+    reports all failing metrics at once through ``problems`` while ``partial``
+    keeps the finite scores that did complete. A metric that returns ``nan``
+    (for example a ratio with a zero denominator) fails unless ``allow_nan``
+    is true; ``inf`` always fails. An empty mapping, non-mapping input or
+    non-string/blank metric name raises :class:`MetricError` immediately.
+    """
+    if not isinstance(metrics, Mapping):
+        raise MetricError(
+            f"metrics must be a mapping of name to callable or score, "
+            f"got {type(metrics).__name__}",
+            field="metrics",
+            value=type(metrics).__name__,
+        )
+    if not metrics:
+        raise MetricError(
+            "metrics must contain at least one entry",
+            field="metrics",
+            value={},
+        )
+
+    values: Dict[str, float] = {}
+    problems: list[str] = []
+    for raw_name, factory in metrics.items():
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            problems.append(f"metric name must be a non-empty string, got {raw_name!r}")
+            continue
+        name = raw_name.strip()
+        try:
+            raw = factory() if callable(factory) else factory
+            if isinstance(raw, bool):
+                raise MetricError(
+                    f"{name} must be a real number, got a boolean",
+                    field=name,
+                    value=raw,
+                )
+            value = _as_scalar(raw, name)
+            if np.isnan(value):
+                if not allow_nan:
+                    raise MetricError(
+                        f"{name} returned NaN (pass allow_nan=True to keep it)",
+                        field=name,
+                        value=value,
+                    )
+            elif not np.isfinite(value):
+                raise MetricError(
+                    f"{name} returned non-finite value {value!r}",
+                    field=name,
+                    value=value,
+                )
+            values[name] = value
+        except Exception as exc:  # collect every failed metric, not just the first
+            if isinstance(exc, MetricError):
+                detail = f"{name}: {exc}"
+            else:
+                detail = f"{name}: {type(exc).__name__}: {exc}"
+            problems.append(detail)
+
+    finite_partial = {key: value for key, value in values.items() if np.isfinite(value)}
+    if problems:
+        raise MetricError.from_problems(
+            problems,
+            header="metric aggregation failed",
+            metric="aggregate_metrics",
+            partial=finite_partial,
+        )
+    return values
