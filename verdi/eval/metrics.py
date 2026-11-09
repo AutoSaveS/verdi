@@ -585,14 +585,20 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
     if factors.shape[0] != targets.shape[0]:
         raise MetricError(
             "factors and targets must share the sample axis, "
-            f"got {factors.shape[0]} and {targets.shape[0]} rows"
+            f"got {factors.shape[0]} and {targets.shape[0]} rows",
+            field="targets",
+            value=list(targets.shape),
         )
     n_samples, n_latent = factors.shape
     n_targets = targets.shape[1]
     if n_samples < 2:
-        raise ValueError(f"dci_scores needs at least two samples, got {n_samples}")
+        raise MetricError(
+            f"dci_scores needs at least two samples, got {n_samples}",
+            field="factors",
+            value=list(factors.shape),
+        )
     if n_latent < 1 or n_targets < 1:
-        raise ValueError(
+        raise MetricError(
             f"dci_scores needs at least one latent factor and one target, "
             f"got factors={factors.shape} and targets={targets.shape}"
         )
