@@ -600,11 +600,17 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
     if n_latent < 1 or n_targets < 1:
         raise MetricError(
             f"dci_scores needs at least one latent factor and one target, "
-            f"got factors={factors.shape} and targets={targets.shape}"
+            f"got factors={factors.shape} and targets={targets.shape}",
+            field="targets",
+            value=list(targets.shape),
         )
     alpha = _require_finite_scalar(alpha, "alpha")
     if alpha <= 0.0:
-        raise ValueError(f"alpha must be a positive Lasso penalty, got {alpha!r}")
+        raise MetricError(
+            f"alpha must be a positive Lasso penalty, got {alpha!r}",
+            field="alpha",
+            value=alpha,
+        )
 
     importance = np.zeros((n_latent, n_targets), dtype=float)
     r2_per_target = np.zeros(n_targets, dtype=float)
@@ -658,6 +664,7 @@ ALIGNMENT_PAIRS: Tuple[Tuple[str, str], ...] = (
 #: ``rho_target`` averages |Spearman| over the pairs.
 
 
+@_metric("alignment_indicators")
 def alignment_indicators(variables: Mapping[str, np.ndarray],
                          eps: float = 1e-6) -> Dict[str, np.ndarray]:
     """Derive the five target alignment indicators of Supplementary Table S16
