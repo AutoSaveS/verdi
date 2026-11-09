@@ -680,7 +680,11 @@ def alignment_indicators(variables: Mapping[str, np.ndarray],
         )
     eps = _require_finite_scalar(eps, "eps")
     if eps <= 0.0:
-        raise ValueError(f"eps must be a positive floor, got {eps!r}")
+        raise MetricError(
+            f"eps must be a positive floor, got {eps!r}",
+            field="eps",
+            value=eps,
+        )
 
     def column(name: str) -> Optional[np.ndarray]:
         if name not in variables:
@@ -689,8 +693,10 @@ def alignment_indicators(variables: Mapping[str, np.ndarray],
 
     def require_same_shape(name_a: str, a: np.ndarray, name_b: str, b: np.ndarray) -> None:
         if a.shape != b.shape:
-            raise ValueError(
-                f"{name_a} and {name_b} must have the same shape, got {a.shape} and {b.shape}"
+            raise MetricError(
+                f"{name_a} and {name_b} must have the same shape, got {a.shape} and {b.shape}",
+                field=name_a,
+                value={"expected": list(a.shape), "got": list(b.shape)},
             )
 
     out: Dict[str, np.ndarray] = {}
@@ -737,6 +743,7 @@ def alignment_indicators(variables: Mapping[str, np.ndarray],
     return out
 
 
+@_metric("rho_target")
 def rho_target(latent: Mapping[str, np.ndarray],
                indicators: Mapping[str, np.ndarray]) -> float:
     """Mean absolute Spearman correlation over the five alignment pairs.
