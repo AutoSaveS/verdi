@@ -790,6 +790,7 @@ def rho_target(latent: Mapping[str, np.ndarray],
 # Calibration
 # --------------------------------------------------------------------------
 
+@_metric("expected_calibration_error")
 def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
                                n_bins: int = 10) -> float:
     """Expected calibration error with ``n_bins`` equal-width bins.
@@ -808,11 +809,19 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
     truth = _as_1d_float(correct, "correct")
     _require_same_size(probs, "probabilities", truth, "correct")
     if isinstance(n_bins, bool) or not isinstance(n_bins, (int, np.integer)) or int(n_bins) < 1:
-        raise ValueError(f"n_bins must be a positive integer, got {n_bins!r}")
+        raise MetricError(
+            f"n_bins must be a positive integer, got {n_bins!r}",
+            field="n_bins",
+            value=n_bins,
+        )
     n_bins = int(n_bins)
     if np.any((probs < 0.0) | (probs > 1.0)):
         worst = float(probs[(probs < 0.0) | (probs > 1.0)][0])
-        raise ValueError(f"probabilities must lie in [0, 1], got {worst!r}")
+        raise MetricError(
+            f"probabilities must lie in [0, 1], got {worst!r}",
+            field="probabilities",
+            value=worst,
+        )
     _require_finite_true_values(truth, "correct")
 
     edges = np.linspace(0.0, 1.0, n_bins + 1)
