@@ -9,8 +9,10 @@ The scripts follow three conventions, implemented here:
 * **Atomic outputs.** :func:`atomic_write` writes to a hidden temporary file
   next to the destination and renames it into place only when the writer
   succeeded, so an interrupted or failing run never leaves a half-written
-  table behind. :func:`write_csv` and :func:`write_frame` are the frame-level
-  wrappers.
+  table behind; ``overwrite=False`` also refuses an existing destination or
+  fallback file. :func:`write_csv` and :func:`write_frame` are the frame-level
+  wrappers; :func:`write_frame` picks the format from the target suffix
+  (``.csv``, tab-separated ``.tsv`` or ``.parquet``).
 * **Nonzero exit codes.** :func:`cli` turns a :class:`ScriptError` or a
   :class:`verdi.errors.VerdiError` into an ``error:`` line on stderr and exit
   status 1; ``argparse`` already exits with status 2 on usage errors.
