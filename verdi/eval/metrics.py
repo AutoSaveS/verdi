@@ -858,6 +858,7 @@ class AcceptanceCriteria:
     alpha: float = 0.01                    # p < 0.01
     min_effect_size: float = 0.5           # d > 0.5
 
+    @_metric("AcceptanceCriteria")
     def __post_init__(self) -> None:
         self.retention_threshold = self._require_non_negative(
             self.retention_threshold, "retention_threshold"
@@ -870,7 +871,11 @@ class AcceptanceCriteria:
         )
         alpha = _require_finite_scalar(self.alpha, "alpha")
         if not 0.0 < alpha < 1.0:
-            raise ValueError(f"alpha must lie strictly between 0 and 1, got {alpha!r}")
+            raise MetricError(
+                f"alpha must lie strictly between 0 and 1, got {alpha!r}",
+                field="alpha",
+                value=alpha,
+            )
         self.alpha = alpha
 
     @staticmethod
