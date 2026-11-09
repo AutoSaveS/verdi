@@ -901,9 +901,14 @@ class AcceptanceCriteria:
         if not (np.isfinite(p) and np.isfinite(d)):
             return False
         if not 0.0 <= p <= 1.0:
-            raise ValueError(f"p_value must lie in [0, 1], got {p!r}")
+            raise MetricError(
+                f"p_value must lie in [0, 1], got {p!r}",
+                field="p_value",
+                value=p,
+            )
         return bool(p < self.alpha and d > self.min_effect_size)
 
+    @_metric("c2")
     def c2(self, retention_value: float) -> bool:
         """Retention of at least 80 %."""
         value = _as_scalar(retention_value, "retention_value")
