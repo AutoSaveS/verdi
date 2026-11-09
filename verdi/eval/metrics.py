@@ -571,11 +571,19 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
     factors = _as_float_array(factors, "factors")
     targets = _as_float_array(targets, "targets")
     if factors.ndim != 2:
-        raise ValueError(f"factors must be 2-D (n_samples, n_latent), got shape {factors.shape}")
+        raise MetricError(
+            f"factors must be 2-D (n_samples, n_latent), got shape {factors.shape}",
+            field="factors",
+            value=list(factors.shape),
+        )
     if targets.ndim != 2:
-        raise ValueError(f"targets must be 2-D (n_samples, n_targets), got shape {targets.shape}")
+        raise MetricError(
+            f"targets must be 2-D (n_samples, n_targets), got shape {targets.shape}",
+            field="targets",
+            value=list(targets.shape),
+        )
     if factors.shape[0] != targets.shape[0]:
-        raise ValueError(
+        raise MetricError(
             "factors and targets must share the sample axis, "
             f"got {factors.shape[0]} and {targets.shape[0]} rows"
         )
