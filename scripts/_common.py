@@ -122,11 +122,13 @@ def resolve_output(
     path = Path(value)
     if path.is_dir():
         raise ScriptError(f"{name} points at a directory, not a file: {value!r}")
+    if path.exists() and not path.is_file():
+        raise ScriptError(f"{name} must point at a regular file: {value!r}")
     allowed = {suffix.lower() for suffix in suffixes}
     if allowed and path.suffix.lower() not in allowed:
         listed = ", ".join(sorted(allowed))
         raise ScriptError(f"{name} must end in one of {listed}, got {value!r}")
-    if path.exists() and not overwrite:
+    if (path.exists() or path.is_symlink()) and not overwrite:
         raise ScriptError(
             f"{name} already exists: {value!r} (pass --force to overwrite)"
         )
