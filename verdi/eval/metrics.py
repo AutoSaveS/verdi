@@ -882,9 +882,14 @@ class AcceptanceCriteria:
     def _require_non_negative(value: Any, name: str) -> float:
         scalar = _require_finite_scalar(value, name)
         if scalar < 0.0:
-            raise ValueError(f"{name} must be non-negative, got {scalar!r}")
+            raise MetricError(
+                f"{name} must be non-negative, got {scalar!r}",
+                field=name,
+                value=scalar,
+            )
         return scalar
 
+    @_metric("c1")
     def c1(self, p_value: float, effect_size: float) -> bool:
         """Coupled beats the concat VAE: ``p < 0.01`` and ``d > 0.5``.
 
