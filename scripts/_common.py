@@ -134,15 +134,16 @@ def resolve_output(
         )
 
     parent = path.parent
-    if str(parent) and not parent.exists():
-        try:
-            parent.mkdir(parents=True, exist_ok=True)
-        except OSError as error:
-            raise ScriptError(
-                f"cannot create output directory {str(parent)!r}: {error}"
-            ) from None
-    if str(parent) and not parent.is_dir():
-        raise ScriptError(f"{name} parent is not a directory: {str(parent)!r}")
+    if str(parent):
+        if parent.exists() and not parent.is_dir():
+            raise ScriptError(f"{name} parent is not a directory: {str(parent)!r}")
+        if not parent.exists():
+            try:
+                parent.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                raise ScriptError(
+                    f"cannot create output directory {str(parent)!r}: {error}"
+                ) from None
     return str(path)
 
 
@@ -164,7 +165,12 @@ def require_distinct_outputs(pairs: Sequence[Tuple[str, Optional[str]]]) -> None
 # Atomic writes
 # ---------------------------------------------------------------------------
 
-def atomic_write(target: str, writer: Callable[[str], Optional[str]]) -> str:
+def atomic_write(
+    target: str,
+    writer: Callable[[str], Optional[str]],
+    *,
+    overwrite: bool = True,
+) -> str:
     """Write ``target`` through a temporary file, then rename it into place.
 
     ``writer`` receives the temporary path and returns the path it actually
