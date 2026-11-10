@@ -180,8 +180,13 @@ def atomic_write(
     suffix (``write_table`` falls back to CSV without ``pyarrow``), the
     destination suffix follows the file that was actually written. On any
     exception the temporary file is removed and an existing destination is
-    left untouched.
+    left untouched. With ``overwrite=False`` a fallback file that already
+    exists under the new suffix is refused instead of silently replaced.
     """
+    if not isinstance(target, str) or not target.strip():
+        raise ScriptError(f"output path must be a non-empty string, got {target!r}")
+    if "\x00" in target:
+        raise ScriptError(f"output path must not contain NUL characters, got {target!r}")
     destination = Path(target)
     parent = destination.parent
     if not str(parent):
