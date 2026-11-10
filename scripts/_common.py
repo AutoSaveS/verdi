@@ -188,9 +188,17 @@ def atomic_write(
     if "\x00" in target:
         raise ScriptError(f"output path must not contain NUL characters, got {target!r}")
     destination = Path(target)
+    if destination.is_dir():
+        raise ScriptError(f"output path points at a directory, not a file: {target!r}")
+    if not overwrite and (destination.exists() or destination.is_symlink()):
+        raise ScriptError(
+            f"output file already exists: {target!r} (pass --force to overwrite)"
+        )
     parent = destination.parent
     if not str(parent):
         parent = Path(".")
+    if not parent.is_dir():
+        raise ScriptError(f"output directory does not exist: {str(parent)!r}")
     token = uuid.uuid4().hex[:8]
     temporary = parent / f".{destination.stem}.{token}{destination.suffix}"
     produced: Optional[Path] = None
