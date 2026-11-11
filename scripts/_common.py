@@ -283,11 +283,24 @@ def write_frame(
     if suffix in (".csv", ".tsv"):
         separator = "\t" if suffix == ".tsv" else ","
 
+        def dump(path: str) -> str:
+            if validate:
+                validate_table(frame, required=REQUIRED_COLUMNS)
+            frame.to_csv(path, sep=separator, index=index)
+            return path
+
+        return atomic_write(target, dump, overwrite=overwrite)
+    if suffix != ".parquet":
+        raise ScriptError(
+            f"unsupported output suffix {suffix or '(none)'!r}; "
+            "expected .csv, .tsv or .parquet"
+        )
     return atomic_write(
         target,
         lambda path: write_table(
             frame, path, prefer_parquet=prefer_parquet, validate=validate
         ),
+        overwrite=overwrite,
     )
 
 
