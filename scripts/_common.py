@@ -259,9 +259,29 @@ def write_frame(
     index: bool = False,
     prefer_parquet: bool = True,
     validate: bool = True,
+    overwrite: bool = True,
 ) -> str:
-    """Atomically write a schema table through :func:`verdi.data.schema.write_table`."""
-    from verdi.data.schema import write_table
+    """Atomically write a schema table, choosing the format from ``target``.
+
+    ``.csv`` is written as comma-separated text and ``.tsv`` as tab-separated
+    text, so the file content matches the requested suffix regardless of
+    whether ``pyarrow`` is installed. ``.parquet`` goes through
+    :func:`verdi.data.schema.write_table`, which validates the schema and
+    falls back to CSV when ``pyarrow`` is missing (or ``prefer_parquet`` is
+    false). Schema validation runs first unless ``validate`` is false.
+    ``overwrite=False`` also refuses to replace an existing CSV produced by a
+    ``.parquet`` fallback under a different suffix.
+    """
+    if not isinstance(frame, pd.DataFrame):
+        raise ScriptError(f"expected a DataFrame to write, got {type(frame).__name__}")
+    if not isinstance(target, str) or not target.strip():
+        raise ScriptError(f"output path must be a non-empty string, got {target!r}")
+
+    from verdi.data.schema import REQUIRED_COLUMNS, validate_table, write_table
+
+    suffix = Path(target).suffix.lower()
+    if suffix in (".csv", ".tsv"):
+        separator = "\t" if suffix == ".tsv" else ","
 
     return atomic_write(
         target,
