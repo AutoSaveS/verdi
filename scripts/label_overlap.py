@@ -131,10 +131,10 @@ def spearman(left, right) -> float:
         raise ScriptError(
             f"spearman needs equal-length inputs, got {len(a)} and {len(b)}"
         )
-    mask = a.notna() & b.notna()
+    mask = np.isfinite(a.to_numpy(dtype=float)) & np.isfinite(b.to_numpy(dtype=float))
     if int(mask.sum()) < 3:
         return float("nan")
-    value = a[mask].corr(b[mask], method="spearman")
+    value = a[mask].rank(method="average").corr(b[mask].rank(method="average"))
     if value is None or not np.isfinite(value):
         return float("nan")
     return float(value)
