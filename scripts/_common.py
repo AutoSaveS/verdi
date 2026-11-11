@@ -210,7 +210,15 @@ def atomic_write(
             if produced.suffix == temporary.suffix
             else destination.with_suffix(produced.suffix)
         )
-        os.replace(produced, final)
+        if final != destination and final.exists() and not overwrite:
+            raise ScriptError(
+                f"output fallback {str(final)!r} already exists "
+                "(pass --force to overwrite)"
+            )
+        try:
+            os.replace(produced, final)
+        except OSError as error:
+            raise ScriptError(f"cannot write {target!r}: {error}") from error
         return str(final)
     finally:
         for leftover in (temporary, produced):
@@ -222,7 +230,13 @@ def atomic_write(
                 pass
 
 
-def write_csv(frame: pd.DataFrame, target: str, *, index: bool = True) -> str:
+def write_csv(
+    frame: pd.DataFrame,
+    target: str,
+    *,
+    index: bool = True,
+    overwrite: bool = True,
+) -> str:
     """Atomically write ``frame`` to CSV at ``target`` and return the path."""
     if not isinstance(frame, pd.DataFrame):
         raise ScriptError(f"expected a DataFrame to write, got {type(frame).__name__}")
