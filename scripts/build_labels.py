@@ -133,6 +133,9 @@ def build_table(city: str, cells: int, seed: int) -> pd.DataFrame:
     )
     labels = table[list(LABELS)]
     table["R_fused"] = combine_availability_weighted(labels)
+    for label in LABELS:
+        table[f"{label}_available"] = table[label].notna()
+    table["cross_city_holdout"] = False
     return table.reindex(columns=columns())
 
 
@@ -167,7 +170,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         raise ScriptError("no output path resolved for --out")
 
     table = build_table(args.city, args.cells, args.seed)
-    written = write_frame(table, out)
+    written = write_frame(table, out, overwrite=args.force)
     coverage = {label: f"{table[label].notna().mean():.0%}" for label in LABELS}
     print(f"wrote {written}: {len(table)} cells; label coverage {coverage}")
     print(f"city={args.city} cells={args.cells} seed={args.seed} (deterministic)")
