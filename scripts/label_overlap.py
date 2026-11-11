@@ -118,12 +118,15 @@ def shares_label(shares: Mapping[str, float]) -> str:
 def spearman(left, right) -> float:
     """Spearman rank correlation of two equal-length series, NaN if undefined.
 
-    Computed with pandas' rank-and-Pearson implementation so the script does
-    not need SciPy; pairs with a missing value are dropped, and fewer than
-    three pairs or a constant series give ``NaN``.
+    Computed from average ranks and Pearson's correlation so the script does
+    not need SciPy; pairs with a missing or non-finite value are dropped, and
+    fewer than three pairs or a constant series give ``NaN``.
     """
-    a = pd.Series(np.asarray(left, dtype=float)).reset_index(drop=True)
-    b = pd.Series(np.asarray(right, dtype=float)).reset_index(drop=True)
+    try:
+        a = pd.Series(np.asarray(left, dtype=float)).reset_index(drop=True)
+        b = pd.Series(np.asarray(right, dtype=float)).reset_index(drop=True)
+    except (TypeError, ValueError):
+        raise ScriptError("spearman inputs must be numeric sequences") from None
     if len(a) != len(b):
         raise ScriptError(
             f"spearman needs equal-length inputs, got {len(a)} and {len(b)}"
