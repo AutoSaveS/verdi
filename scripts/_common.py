@@ -240,7 +240,11 @@ def write_csv(
     """Atomically write ``frame`` to CSV at ``target`` and return the path."""
     if not isinstance(frame, pd.DataFrame):
         raise ScriptError(f"expected a DataFrame to write, got {type(frame).__name__}")
-    return atomic_write(target, lambda path: _dump_csv(frame, path, index=index))
+    return atomic_write(
+        target,
+        lambda path: _dump_csv(frame, path, index=index),
+        overwrite=overwrite,
+    )
 
 
 def _dump_csv(frame: pd.DataFrame, path: str, *, index: bool) -> str:
@@ -252,7 +256,7 @@ def write_frame(
     frame: pd.DataFrame,
     target: str,
     *,
-    index: bool = True,
+    index: bool = False,
     prefer_parquet: bool = True,
     validate: bool = True,
 ) -> str:
