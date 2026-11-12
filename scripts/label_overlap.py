@@ -264,8 +264,10 @@ def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
 
     def save(temporary: str) -> str:
         fmt = Path(temporary).suffix.lstrip(".").lower()
-        fig.savefig(temporary, format=fmt, dpi=300, bbox_inches="tight")
-        plt.close(fig)
+        try:
+            fig.savefig(temporary, format=fmt, dpi=300, bbox_inches="tight")
+        finally:
+            plt.close(fig)
         return temporary
 
     written = atomic_write(path, save)
