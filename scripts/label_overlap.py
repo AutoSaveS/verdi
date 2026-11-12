@@ -218,6 +218,13 @@ def _load_pyplot():
         raise ScriptError(
             "--figure needs matplotlib; install it or drop --figure"
         ) from None
+    return plt
+
+
+def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
+                share_range, rb_mean: float) -> str:
+    """Two panels: R*_A against R*_C at no link, and correlations against the link."""
+    plt = _load_pyplot()
 
     plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
                          "mathtext.fontset": "stix", "font.size": 9, "axes.linewidth": 0.6,
