@@ -308,6 +308,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     figure = resolve_output(args.figure, name="--figure", suffixes=FIGURE_SUFFIXES,
                             overwrite=args.force)
     require_distinct_outputs([("--out", out), ("--figure", figure)])
+    if figure is not None:
+        # Fail before the simulations and before --out is written when the
+        # optional plotting dependency is missing.
+        _load_pyplot()
 
     seeds = list(range(args.seed, args.seed + args.seeds))
     rows: List[Dict[str, object]] = []
