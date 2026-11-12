@@ -208,9 +208,8 @@ def mean_sd(values) -> str:
     return f"{mean:.2f} ({sd:.2f})" if np.isfinite(sd) else f"{mean:.2f} (n/a)"
 
 
-def draw_figure(path: str, example: pd.DataFrame, links, a_stats, h_stats,
-                share_range, rb_mean: float) -> str:
-    """Two panels: R*_A against R*_C at no link, and correlations against the link."""
+def _load_pyplot():
+    """Import matplotlib's Agg pyplot, or fail with an actionable message."""
     try:
         import matplotlib
         matplotlib.use("Agg")
