@@ -427,6 +427,17 @@ def test_spearman_matches_monotone_and_handles_degenerate_inputs():
         label_overlap.spearman([1.0, 2.0, 3.0], [1.0, 2.0])
 
 
+def test_spearman_ignores_non_finite_values_and_rejects_non_numeric():
+    assert label_overlap.spearman(
+        [1.0, 2.0, 3.0, 4.0, float("inf")], [1.0, 2.0, 3.0, 4.0, 0.0]
+    ) == pytest.approx(1.0)
+    assert np.isnan(label_overlap.spearman(
+        [1.0, float("nan"), float("inf"), 4.0], [1.0, 2.0, 3.0, 4.0]
+    ))
+    with pytest.raises(ScriptError, match="numeric"):
+        label_overlap.spearman(["a", "b", "c"], [1.0, 2.0, 3.0])
+
+
 def test_validate_shares_rejects_bad_sums_and_keys():
     assert label_overlap.validate_shares(label_overlap.BASE_SHARES) == label_overlap.BASE_SHARES
     with pytest.raises(Exception):
