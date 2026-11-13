@@ -84,7 +84,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if out is not None:
         frame = result.cells.rename("partition").to_frame()
         frame["cross_city_holdout"] = result.holdout
-        written = write_csv(frame, out)
+        written = write_csv(frame, out, overwrite=args.force)
         print(f"wrote {written}")
     return EXIT_OK
 
