@@ -116,6 +116,94 @@ def test_atomic_write_follows_writer_suffix_and_cleans_up(tmp_path):
     assert hidden_files(tmp_path) == []
 
 
+def test_atomic_write_refuses_existing_fallback_without_overwrite(tmp_path):
+    target = tmp_path / "table.parquet"
+    fallback = tmp_path / "table.csv"
+    fallback.write_text("original\n", encoding="utf-8")
+
+    def csv_writer(path: str) -> str:
+        produced = path.rsplit(".", 1)[0] + ".csv"
+        Path(produced).write_text("new\n", encoding="utf-8")
+        return produced
+
+    with pytest.raises(ScriptError, match="--force"):
+        _common.atomic_write(str(target), csv_writer, overwrite=False)
+    assert fallback.read_text(encoding="utf-8") == "original\n"
+    assert hidden_files(tmp_path) == []
+
+    written = _common.atomic_write(str(target), csv_writer, overwrite=True)
+    assert Path(written) == fallback
+    assert fallback.read_text(encoding="utf-8") == "new\n"
+    assert not target.exists()
+    assert hidden_files(tmp_path) == []
+
+
+def test_atomic_write_rejects_invalid_targets(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x", encoding="utf-8")
+    with pytest.raises(ScriptError, match="non-empty"):
+        _common.atomic_write("  ", lambda path: path)
+    with pytest.raises(ScriptError, match="directory"):
+        _common.atomic_write(str(tmp_path), lambda path: path)
+    with pytest.raises(ScriptError, match="does not exist"):
+        _common.atomic_write(str(blocker / "out.csv"), lambda path: path)
+
+
+def test_write_csv_and_write_frame_validate_arguments(tmp_path):
+    frame = pd.DataFrame({"grid_id": ["g0"]})
+    with pytest.raises(ScriptError, match="DataFrame"):
+        _common.write_csv({"grid_id": ["g0"]}, str(tmp_path / "x.csv"))
+    with pytest.raises(ScriptError, match="non-empty"):
+        _common.write_csv(frame, "  ")
+    with pytest.raises(ScriptError, match="DataFrame"):
+        _common.write_frame({"grid_id": ["g0"]}, str(tmp_path / "x.csv"))
+    with pytest.raises(ScriptError, match="non-empty"):
+        _common.write_frame(frame, "")
+    with pytest.raises(ScriptError, match="unsupported output suffix"):
+        _common.write_frame(frame, str(tmp_path / "x.txt"))
+
+
+def test_write_frame_honours_csv_and_tsv_suffixes(tmp_path):
+    frame = pd.DataFrame({"grid_id": ["g0", "g1"], "R_C": [0.1, 0.2]})
+    csv_path = tmp_path / "labels.csv"
+    tsv_path = tmp_path / "labels.tsv"
+    assert _common.write_frame(frame, str(csv_path)) == str(csv_path)
+    assert _common.write_frame(frame, str(tsv_path)) == str(tsv_path)
+    assert csv_path.read_text(encoding="utf-8").splitlines()[0] == "grid_id,R_C"
+    assert tsv_path.read_text(encoding="utf-8").splitlines()[0] == "grid_id\tR_C"
+    pd.testing.assert_frame_equal(pd.read_csv(csv_path), frame)
+    pd.testing.assert_frame_equal(pd.read_csv(tsv_path, sep="\t"), frame)
+    assert hidden_files(tmp_path) == []
+
+
+def test_write_frame_validates_schema_before_writing(tmp_path):
+    from verdi.errors import DataError
+
+    target = tmp_path / "duplicates.csv"
+    with pytest.raises(DataError):
+        _common.write_frame(pd.DataFrame({"grid_id": ["a", "a"]}), str(target))
+    assert not target.exists()
+    assert hidden_files(tmp_path) == []
+
+
+def test_write_frame_refuses_existing_fallback_without_overwrite(tmp_path, monkeypatch):
+    from verdi.data import schema
+
+    def csv_fallback(table, path, *, prefer_parquet=True, validate=True):
+        produced = path.rsplit(".", 1)[0] + ".csv"
+        table.to_csv(produced, index=False)
+        return produced
+
+    monkeypatch.setattr(schema, "write_table", csv_fallback)
+    frame = pd.DataFrame({"grid_id": ["g0"]})
+    existing = tmp_path / "table.csv"
+    existing.write_text("old\n", encoding="utf-8")
+    with pytest.raises(ScriptError, match="--force"):
+        _common.write_frame(frame, str(tmp_path / "table.parquet"), overwrite=False)
+    assert existing.read_text(encoding="utf-8") == "old\n"
+    assert hidden_files(tmp_path) == []
+
+
 def test_cli_maps_failures_to_exit_code_one(capsys):
     def failing():
         raise ScriptError("bad argument")
