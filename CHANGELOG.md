@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hardened the command-line scripts (`scripts/_common.py`, `build_labels.py`,
+  `label_overlap.py`, `make_partition.py`):
+  - `resolve_output` now refuses paths that exist as non-regular files, broken
+    symlinks without `--force`, and output parents that are regular files
+    instead of trying to create a directory there.
+  - `atomic_write` validates its target, refuses to replace an existing file
+    when called with `overwrite=False` (including a `.parquet` → `.csv`
+    fallback under a different suffix), and wraps rename failures in a
+    `ScriptError` naming the target path. All three scripts pass `--force`
+    through to the write helpers.
+  - `write_frame` honours the target suffix: `.csv` stays comma-separated even
+    when `pyarrow` is installed, `.tsv` is written tab-separated, and unknown
+    suffixes or non-DataFrame inputs raise `ScriptError` before anything is
+    written. Schema validation still runs first, and `write_frame` no longer
+    writes an index column by default.
+  - `label_overlap.py` checks the optional `matplotlib` dependency before
+    running the simulations or writing `--out`, closes the figure even when
+    saving fails, treats non-finite values as missing in `spearman`, computes
+    `spearman` from average ranks and Pearson correlation so it no longer
+    requires SciPy, and reports non-numeric inputs as `ScriptError` instead of
+    `ValueError`.
+  - `build_table` in `build_labels.py` now fills the `*_available` flags and
+    `cross_city_holdout` before writing, so the generated table passes the
+    schema's flag validation.
+  - New regression tests in `tests/test_scripts.py` cover the output path,
+    format, fallback-overwrite, TSV, schema-validation and figure preflight
+    cases; the README script conventions and error table were updated.
+
 - Hardened the data-layer boundaries in `verdi/data/` so malformed inputs raise
   a structured `DataError` naming the offending field instead of leaking
   `TypeError`/`ValueError` or silently accepting invalid values:
