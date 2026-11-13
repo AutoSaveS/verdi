@@ -70,6 +70,13 @@ def test_resolve_output_refuses_existing_file_unless_overwrite(tmp_path):
     assert _common.resolve_output(str(target), suffixes=(".csv",), overwrite=True) == str(target)
 
 
+def test_resolve_output_rejects_parent_that_is_a_file(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+    with pytest.raises(ScriptError, match="not a directory"):
+        _common.resolve_output(str(blocker / "out.csv"), suffixes=(".csv",))
+
+
 def test_require_distinct_outputs_rejects_same_file(tmp_path):
     first = tmp_path / "same.csv"
     second = tmp_path / "sub" / ".." / "same.csv"
