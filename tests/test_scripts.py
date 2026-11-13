@@ -510,6 +510,21 @@ def test_label_overlap_cli_rejects_bad_arguments(tmp_path):
     assert "must end in" in result.stderr
 
 
+def test_label_overlap_checks_figure_dependency_before_writing(monkeypatch, tmp_path):
+    def missing_plotting():
+        raise ScriptError("--figure needs matplotlib; install it or drop --figure")
+
+    monkeypatch.setattr(label_overlap, "_load_pyplot", missing_plotting)
+    stats = tmp_path / "stats.csv"
+    figure = tmp_path / "overlap.pdf"
+    with pytest.raises(ScriptError, match="matplotlib"):
+        label_overlap.main(["--cells", "200", "--seeds", "1",
+                            "--out", str(stats), "--figure", str(figure)])
+    assert not stats.exists()
+    assert not figure.exists()
+    assert hidden_files(tmp_path) == []
+
+
 def test_label_overlap_cli_refuses_duplicate_outputs(tmp_path):
     stats = tmp_path / "overlap.csv"
     stats.write_text("sentinel\n", encoding="utf-8")
