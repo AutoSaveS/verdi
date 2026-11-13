@@ -375,7 +375,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if out is not None:
         frame = pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS))
-        written = write_csv(frame, out, index=False)
+        written = write_csv(frame, out, index=False, overwrite=args.force)
         print(f"statistics written to {written}")
 
     if figure is not None:
