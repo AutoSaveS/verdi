@@ -122,7 +122,9 @@ inputs with the provider data listed in
 Shared conventions, implemented in `scripts/_common.py`:
 
 * **Validated arguments.** Bad integers, fractions, suffixes, directories and
-  NUL bytes are rejected before any data is built.
+  NUL bytes are rejected before any data is built. Missing output directories
+  are created only when their parent is not a regular file, and `--out` must
+  name a regular file.
 * **Atomic outputs.** Every table is written to a hidden temporary file next to
   the destination and renamed into place only on success, so an interrupted
   run never leaves a half-written file behind. An existing `--out` is only
