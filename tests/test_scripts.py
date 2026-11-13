@@ -299,6 +299,19 @@ def test_build_labels_cli_refuses_duplicate_output_without_force(tmp_path):
     assert hidden_files(tmp_path) == []
 
 
+def test_build_labels_cli_writes_tsv_with_tab_separator(tmp_path):
+    out = tmp_path / "labels.tsv"
+    result = run_script("build_labels.py", "--city", "nyc", "--cells", "20",
+                        "--out", out)
+    assert result.returncode == 0, result.stderr
+    header = out.read_text(encoding="utf-8").splitlines()[0]
+    assert "\t" in header
+    assert "," not in header
+    frame = pd.read_csv(out, sep="\t")
+    assert {"grid_id", "R_A", "R_B", "R_C"}.issubset(frame.columns)
+    assert hidden_files(tmp_path) == []
+
+
 # ---------------------------------------------------------------------------
 # scripts/make_partition.py
 # ---------------------------------------------------------------------------
