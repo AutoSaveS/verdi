@@ -398,6 +398,21 @@ def test_make_partition_cli_rejects_invalid_output_and_duplicates(tmp_path):
     assert hidden_files(tmp_path) == []
 
 
+def test_make_partition_cli_rejects_empty_out_and_file_parent(tmp_path):
+    result = run_script("make_partition.py", "--city", "nyc", "--delta", "1000",
+                        "--out", "   ")
+    assert result.returncode == 1
+    assert "non-empty path" in result.stderr
+
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x", encoding="utf-8")
+    result = run_script("make_partition.py", "--city", "nyc", "--delta", "1000",
+                        "--out", blocker / "split.csv")
+    assert result.returncode == 1
+    assert "not a directory" in result.stderr
+    assert list(tmp_path.iterdir()) == [blocker]
+
+
 # ---------------------------------------------------------------------------
 # scripts/label_overlap.py
 # ---------------------------------------------------------------------------
