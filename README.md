@@ -127,9 +127,15 @@ Shared conventions, implemented in `scripts/_common.py`:
   name a regular file.
 * **Atomic outputs.** Every table is written to a hidden temporary file next to
   the destination and renamed into place only on success, so an interrupted
-  run never leaves a half-written file behind. An existing `--out` is only
-  replaced when `--force` is passed; `label_overlap.py` also refuses an `--out`
-  and `--figure` that name the same file.
+  run never leaves a half-written file behind. An existing `--out` (or an
+  existing CSV produced by a `.parquet` fallback) is only replaced when
+  `--force` is passed; `label_overlap.py` also refuses an `--out` and `--figure`
+  that name the same file, and checks `matplotlib` before simulating or writing
+  `--out`.
+* **Output formats.** `build_labels.py` writes `.csv` as comma-separated text
+  and `.tsv` as tab-separated text; `.parquet` uses `pyarrow` and falls back to
+  a `.csv` file when `pyarrow` is not installed. `make_partition.py` and
+  `label_overlap.py --out` always write CSV.
 * **Determinism.** The same `--city`, `--cells` and `--seed` reproduce the same
   table byte for byte.
 * **Exit codes.** `0` on success, `1` on a rejected argument, failed validation
