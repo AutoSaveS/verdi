@@ -291,7 +291,7 @@ Every error carries structured attributes, so a failure points at the fix:
 | `LabelError` | `verdi.labels` | `label`, `value`, `problems` | Label value outside `[0, 1]`, a repeated cell, missing/unknown/negative/all-zero fusion weights, a quality or `alpha` frame indexed differently from `labels`. Align both frames on `grid_id`; supply one weight per fused label. |
 | `ModelError` | `verdi.model` | `stage`, `field`, `value`, `problems` | Wrong rank or width, mismatched batch, empty batch, NaN/inf input, an all-False mask, out-of-range pair indices, a non-positive loss weight or a non-finite loss. Check the reported shape against the stage table. |
 | `KeyError` | `verdi.labels.r_a` | — | A Melbourne ULE class below 10 years has no harmonised health grade; such trees are reported instead of silently dropped. |
-| `ScriptError` | `scripts/*` | — | Bad `--out` suffix, a directory instead of a file, an existing output without `--force`, or `--figure` without `matplotlib`. Printed as `error: …` with exit status 1. |
+| `ScriptError` | `scripts/*` | — | Bad `--out` suffix, a directory or non-regular file instead of a file, a file where the output parent directory should be, an existing output (or fallback CSV) without `--force`, or `--figure` without `matplotlib`. Printed as `error: …` with exit status 1. |
 | `SystemExit(2)` | `argparse` | — | Malformed command line: unknown option, non-integer `--cells`, or `--fractions` that do not sum to 1. |
 
 All of `ConfigError`, `DataError`, `LabelError` and `ModelError` derive from
