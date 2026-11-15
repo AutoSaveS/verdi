@@ -9,6 +9,7 @@ over re-declaring synthetic grids, censuses or tables locally.
 
 from __future__ import annotations
 
+import json
 import os
 import random
 import subprocess
