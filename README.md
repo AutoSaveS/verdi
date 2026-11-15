@@ -315,7 +315,7 @@ python -m pytest tests/ -q --tb=short      # compact report
 | `tests/test_labels.py` | `R*_A`, `R*_B`, `R*_C` formulas, thresholds and the `LabelError` contract |
 | `tests/test_model.py` | Stage shape/batch/NaN contracts, mask dimensions, pair indices, typology weights, loss-weight and finite-loss guards (needs `torch`) |
 | `tests/test_metrics.py` | Degenerate-target semantics, bootstrap and calibration guards, cross-modal thresholds, DCI and alignment indicators (needs `torch`) |
-| `tests/test_scripts.py` | Argument validation, determinism, exit codes and atomic writes for the three scripts |
+| `tests/test_scripts.py` | Argument validation, determinism, exit codes, output formats and atomic writes for the three scripts |
 | `tests/test_pipeline.py` | End-to-end smoke tests across config, data, labels, model and metrics |
 
 Fixtures come from `conftest.py`: a shared seed (`0`) for every random input, a
