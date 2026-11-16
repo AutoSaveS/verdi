@@ -251,6 +251,70 @@ def schema_table() -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
+# Isolated temporary inputs and outputs
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def temp_data_dir(tmp_path):
+    """An empty temporary directory for synthetic input tables."""
+    path = tmp_path / "data"
+    path.mkdir()
+    return path
+
+
+@pytest.fixture
+def output_dir(tmp_path) -> Iterator[Path]:
+    """A clean temporary output directory that must not leak dot-files."""
+    path = tmp_path / "outputs"
+    path.mkdir()
+    yield path
+    assert hidden_files(path) == [], "atomic writes left hidden temporary files"
+
+
+@pytest.fixture
+def isolated_workspace(tmp_path, monkeypatch) -> Iterator[Path]:
+    """Run the test from an empty temporary cwd so relative paths stay local."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.chdir(workspace)
+    yield workspace
+    assert hidden_files(workspace) == []
+
+
+@pytest.fixture
+def config_factory(tmp_path):
+    """Return a factory writing JSON config files into ``tmp_path``.
+
+    ``config_factory({"city": "paris"})`` returns the path of a JSON document;
+    callers can override ``name`` to create several independent files in one
+    test without touching the repository or the real output directories.
+    """
+    def write(payload, name: str = "config.json") -> Path:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    return write
+
+
+@pytest.fixture
+def script_workspace(tmp_path, script_runner):
+    """Run command-line scripts with ``tmp_path`` as cwd and no dot-files left.
+
+    The runner keeps each invocation in a throwaway directory, so scripts that
+    accept relative output paths cannot write into the repository. Atomic-write
+    leftovers are asserted away after every call.
+    """
+    def run(name: str, *args, env=None):
+        result = script_runner(name, *args, cwd=tmp_path, env=env)
+        assert hidden_files(tmp_path) == []
+        return result
+
+    return run
+
+
+# ---------------------------------------------------------------------------
 # Optional numeric backends
 # ---------------------------------------------------------------------------
 
