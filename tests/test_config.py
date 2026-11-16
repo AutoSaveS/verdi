@@ -666,3 +666,49 @@ def test_data_label_and_model_errors_are_value_errors():
     assert issubclass(ModelError, ValueError)
     assert not issubclass(DataError, ValueError)
     assert not issubclass(ConfigError, ValueError)
+
+
+# --------------------------------------------------------------------------
+# Shared fixtures, serialisation and parameterised boundary regressions
+# --------------------------------------------------------------------------
+
+
+def test_defaults_returns_a_fresh_validated_copy():
+    first = Config.defaults()
+    second = Config.defaults()
+    assert first == second == CONFIG
+    assert first is not second
+
+
+def test_to_json_is_loadable_through_the_shared_config_fixture(config_factory):
+    config = Config(city="paris", training=TrainingConfig(batch_size=32))
+    path = config_factory(json.loads(config.to_json()), name="run.json")
+    assert load_config(path) == config
+
+
+def test_load_config_accepts_a_relative_path_in_an_isolated_workspace(isolated_workspace):
+    path = isolated_workspace / "run.json"
+    path.write_text(json.dumps({"city": "melbourne", "delta_m": 250}), encoding="utf-8")
+    config = load_config("run.json")
+    assert config.city == "melbourne"
+    assert config.delta_m == pytest.approx(250.0)
+    assert load_config() == CONFIG
+
+
+@pytest.mark.parametrize("section", ["stage1", "stage2", "stage3", "training", "metrics"])
+def test_from_mapping_rejects_unknown_keys_in_every_section(section):
+    with pytest.raises(ConfigError, match="unknown") as excinfo:
+        Config.from_mapping({section: {"mystery_setting": 1}})
+    assert excinfo.value.field == f"{section}.mystery_setting"
+
+
+def test_from_mapping_rejects_non_string_keys():
+    with pytest.raises(ConfigError, match="keys must be strings") as excinfo:
+        Config.from_mapping({1: "nyc"})
+    assert excinfo.value.field == "config"
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.0, 1.1, float("nan"), float("inf"), True, "0.5"])
+def test_validate_fraction_rejects_non_finite_non_numeric_and_out_of_range_values(value):
+    with pytest.raises(ConfigError, match="p"):
+        validate_fraction(value, name="p")
