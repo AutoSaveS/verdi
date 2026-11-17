@@ -575,3 +575,98 @@ def test_script_runner_fixture_runs_with_a_pinned_environment(tmp_path, script_r
     assert "deterministic" in result.stdout
     assert out.is_file()
     assert hidden_files(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# Shared workspace fixtures, atomic-write and validation regressions
+# ---------------------------------------------------------------------------
+
+def test_split_fractions_tolerates_surrounding_whitespace():
+    assert _common.split_fractions(" 0.7 , 0.15 , 0.15 ") == pytest.approx(
+        (0.7, 0.15, 0.15)
+    )
+
+
+def test_atomic_write_accepts_a_writer_returning_none(tmp_path):
+    target = tmp_path / "table.csv"
+
+    def writer(path: str):
+        Path(path).write_text("grid_id\n", encoding="utf-8")
+        return None
+
+    written = _common.atomic_write(str(target), writer)
+    assert written == str(target)
+    assert target.read_text(encoding="utf-8") == "grid_id\n"
+    assert hidden_files(tmp_path) == []
+
+
+def test_atomic_write_rejects_a_nul_target(tmp_path):
+    with pytest.raises(ScriptError, match="NUL"):
+        _common.atomic_write(str(tmp_path / "bad\x00name.csv"), lambda path: path)
+
+
+def test_write_csv_refuses_existing_file_without_overwrite(tmp_path):
+    frame = pd.DataFrame({"grid_id": ["g0", "g1"]})
+    target = tmp_path / "table.csv"
+    target.write_text("original\n", encoding="utf-8")
+
+    with pytest.raises(ScriptError, match="already exists"):
+        _common.write_csv(frame, str(target), overwrite=False)
+    assert target.read_text(encoding="utf-8") == "original\n"
+
+    written = _common.write_csv(frame, str(target), overwrite=True)
+    assert written == str(target)
+    assert "grid_id" in target.read_text(encoding="utf-8")
+    assert hidden_files(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "shares",
+    [
+        None,
+        {"Good": "0.7", "Fair": "0.2", "Poor": "0.1"},
+        {"Good": float("nan"), "Fair": 0.2, "Poor": 0.2},
+        {"Good": True, "Fair": 0.0, "Poor": 0.0},
+    ],
+)
+def test_validate_shares_rejects_malformed_values(shares):
+    with pytest.raises(ConfigError, match="shares"):
+        label_overlap.validate_shares(shares)
+
+
+@pytest.mark.parametrize(
+    "kwargs, field",
+    [
+        ({"city": "atlantis", "cells": 10}, "city"),
+        ({"city": "nyc", "cells": 0}, "cells"),
+        ({"city": "nyc", "cells": 2, "seed": -1}, "seed"),
+    ],
+)
+def test_synthetic_census_validates_direct_arguments(kwargs, field):
+    with pytest.raises(ConfigError) as excinfo:
+        build_labels.synthetic_census(**kwargs)
+    assert excinfo.value.field == field
+
+
+def test_build_labels_cli_relative_output_stays_in_the_script_workspace(
+    tmp_path, script_workspace
+):
+    result = script_workspace(
+        "build_labels.py", "--city", "nyc", "--cells", "20", "--seed", "1",
+        "--out", "labels.csv",
+    )
+    assert result.returncode == 0, result.stderr
+    produced = tmp_path / "labels.csv"
+    assert produced.is_file()
+    assert not (ROOT / "labels.csv").exists()
+    frame = pd.read_csv(produced)
+    assert {"grid_id", "R_A", "R_B", "R_C"} <= set(frame.columns)
+
+
+def test_output_dir_fixture_keeps_script_outputs_clean(output_dir, script_runner):
+    target = output_dir / "labels.csv"
+    result = script_runner("build_labels.py", "--city", "nyc", "--cells", "20",
+                           "--seed", "1", "--out", target)
+    assert result.returncode == 0, result.stderr
+    assert target.is_file()
+    assert hidden_files(output_dir) == []
