@@ -758,3 +758,61 @@ def test_cross_city_holdout_state_survives_a_csv_round_trip(tmp_path, tiny_grid)
     assert reloaded["partition"].equals(result.cells.rename("partition").reindex(reloaded.index))
     assert reloaded["cross_city_holdout"].astype(bool).equals(result.holdout.reindex(reloaded.index))
     validate_partition(result.blocks, reloaded["partition"], reloaded["cross_city_holdout"].astype(bool))
+
+
+# --- shared fixtures and parameterised boundary regressions ----------------
+
+
+@pytest.mark.parametrize("delta_m", [50.0, 100.0, 250.0])
+def test_grid_centres_round_trip_through_index_of(delta_m):
+    grid = grid_from_extent((1.0, 1.0), delta_m=delta_m)
+    centres = list(grid.centres())
+    assert len(centres) == grid.n_cells
+
+    first_id, x0, y0 = centres[0]
+    last_id, x1, y1 = centres[-1]
+    ix, iy = grid.index_of(np.array([x0, x1]), np.array([y0, y1]))
+    assert ix.tolist() == [0, grid.n_x - 1]
+    assert iy.tolist() == [0, grid.n_y - 1]
+    assert grid.cell_id(ix, iy).tolist() == [first_id, last_id]
+
+
+@pytest.mark.parametrize("delta_m", [100.0, 500.0])
+def test_cell_count_summary_matches_the_city_grids(delta_m):
+    counts = cell_count_summary(delta_m)
+    assert set(counts) == {"nyc", "paris", "melbourne"}
+    for city, count in counts.items():
+        assert count == city_grid(city, delta_m).n_cells
+        assert count > 0
+
+
+def test_assign_points_handles_empty_coordinate_arrays():
+    grid = grid_from_extent((1.0, 1.0))
+    frame = assign_points(grid, np.array([], dtype=float), np.array([], dtype=float))
+    assert frame.empty
+    assert list(frame.columns) == ["grid_id", "ix", "iy"]
+
+
+def test_assign_points_rejects_a_non_grid_object():
+    with pytest.raises(DataError, match="Grid"):
+        assign_points(object(), np.array([0.0]), np.array([0.0]))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("seed", [0, 1, 7])
+def test_partition_invariants_hold_across_seeds(study_grid, seed):
+    result = make_partition(study_grid, seed=seed)
+    validate_partition(result.blocks, result.cells, result.holdout)
+    assert result.seed == seed
+    assert result.cells.index.is_unique
+    assert set(result.cells.unique()) == {"train", "validation", "test"}
+    assert not result.holdout[result.cells != "train"].any()
+    assert result.holdout.sum() > 0
+
+
+def test_harmonise_reads_a_census_from_the_temp_data_dir(temp_data_dir):
+    path = temp_data_dir / "nyc_census.csv"
+    _nyc_census().to_csv(path, index=False)
+    out = harmonise(pd.read_csv(path), "nyc")
+    assert out["dbh_cm"].tolist() == pytest.approx([25.4, 50.8])
+    assert out["health"].tolist() == pytest.approx([1.0, 0.2])
+    assert set(out["city"]) == {"nyc"}
