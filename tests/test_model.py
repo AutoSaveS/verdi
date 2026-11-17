@@ -368,6 +368,88 @@ def test_stage3_attribution_and_prompts():
 
 
 # ---------------------------------------------------------------------------
+# Parameterised boundary and error-path regressions
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("bands, expected_dim", [(1, 4), (2, 8), (3, 12)])
+def test_fourier_features_shapes_follow_the_requested_bands(bands, expected_dim):
+    features = FourierFeatures(bands=bands)
+    xy = torch.rand(5, 2)
+    out = features(xy)
+    assert features.out_dim == expected_dim
+    assert out.shape == (5, expected_dim)
+    assert torch.isfinite(out).all()
+
+    projected = FourierFeatures(bands=bands, out_dim=6)
+    assert projected.out_dim == 6
+    assert projected(xy).shape == (5, 6)
+
+
+def test_fourier_and_staleness_embeddings_validate_their_dimensions():
+    with pytest.raises(ModelError, match="bands"):
+        FourierFeatures(bands=0)
+    with pytest.raises(ModelError, match="out_dim"):
+        FourierFeatures(bands=2, out_dim=0)
+    with pytest.raises(ModelError, match="dim"):
+        StalenessEmbedding(dim=0)
+    with pytest.raises(ModelError, match="half_life_days"):
+        StalenessEmbedding(dim=4, half_life_days=0.0)
+
+    staleness = StalenessEmbedding(dim=4)
+    out = staleness(torch.rand(3))
+    assert out.shape == (3, 4)
+    assert torch.isfinite(out).all()
+
+
+@pytest.mark.parametrize("ratio, expected", [(0.0, 0), (1.0, 10)])
+def test_make_mask_supports_both_ratio_endpoints(ratio, expected):
+    mask = make_mask(3, 10, ratio=ratio)
+    assert mask.shape == (3, 10)
+    assert mask.dtype == torch.bool
+    assert mask.sum(dim=1).tolist() == [expected, expected, expected]
+
+
+def test_make_mask_validates_its_generator():
+    with pytest.raises(ModelError, match="generator"):
+        make_mask(2, 10, generator="not-a-generator")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [(1.0, 0.0, 0.0), (0.5, 0.3, 0.2), (0.0, 0.0, 1.0)],
+)
+def test_end_to_end_loss_honours_custom_weights(weights):
+    losses = (torch.tensor(2.0), torch.tensor(3.0), torch.tensor(4.0))
+    total = end_to_end_loss(*losses, weights=weights)
+    expected = sum(weight * loss.item() for weight, loss in zip(weights, losses))
+    assert torch.isfinite(total)
+    assert total.item() == pytest.approx(expected)
+
+
+def test_vulnerable_units_select_below_threshold_and_validate_shape():
+    r_hat = torch.tensor([0.1, 0.4, 0.2, 0.9])
+    assert vulnerable_units(r_hat).tolist() == [0, 2]
+    assert vulnerable_units(r_hat.reshape(-1, 1)).tolist() == [0, 2]
+    with pytest.raises(ModelError, match="r_hat"):
+        vulnerable_units(torch.zeros(4, 2))
+
+
+@pytest.mark.parametrize("levels", [1, 2, 3])
+def test_reasoning_cascade_respects_the_requested_level_count(levels):
+    unit = {
+        "index": 0, "R": 0.2, "sigma": 0.1, "species": "Platanus",
+        "phi": [0.0] * 6, "V": [0.0], "E": [0.0],
+    }
+    context = ClusterContext(
+        cluster=0, weight=0.5, mean=[0.0] * 6,
+        covariance=np.eye(6).tolist(), extent={"n_units": 1.0}, units=[unit],
+    )
+    cascade = reasoning_cascade(context, levels=levels)
+    assert [record["level"] for record in cascade] == [str(i) for i in range(1, levels + 1)]
+    assert all("Evidence:" in record["prompt"] for record in cascade)
+
+
+# ---------------------------------------------------------------------------
 # Dtype, device and scalar handoff contracts
 # ---------------------------------------------------------------------------
 
