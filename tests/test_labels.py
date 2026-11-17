@@ -484,3 +484,50 @@ def test_fusion_handles_empty_frames(label_table):
         assert result.dtype == float
     assert np.isnan(combine_equal(empty)).all()
     assert np.isnan(combine_availability_weighted(empty)).all()
+
+
+# ---------------------------------------------------------------------------
+# Shared fixtures and parameterised boundary regressions
+# ---------------------------------------------------------------------------
+
+def test_r_a_uses_the_default_canopy_area_column(tree_census):
+    values = grid_r_a(tree_census, "nyc")
+    assert values.notna().all()
+    assert values.between(0.0, 1.0).all()
+    assert values.name == "R_A"
+
+
+def test_grid_r_b_empty_pairs_preserve_the_requested_cells():
+    out = grid_r_b([], ["c2", "c1"])
+    assert out.index.tolist() == ["c2", "c1"]
+    assert out.isna().all()
+
+
+def test_grid_r_b_returns_nan_when_every_pair_is_cloudy():
+    pair = NdviPair("c1", pd.Timestamp("2020-07-01"), 2, 3, 0.55, 0.48, cloud_pct=40.0)
+    out = grid_r_b([pair], ["c1"])
+    assert out.isna().all()
+
+
+def test_grid_r_b_validates_case_before_filtering_pairs():
+    with pytest.raises(LabelError, match="case must be"):
+        grid_r_b([], ["c1"], case="median")
+
+
+def test_detect_heat_events_returns_empty_for_a_flat_series():
+    flat = pd.Series(np.full(60, 25.0), index=pd.date_range("2020-06-01", periods=60, freq="D"))
+    assert detect_heat_events(flat) == []
+
+
+def test_daily_tmax_returns_empty_for_an_empty_datetime_series():
+    empty = pd.Series([], index=pd.DatetimeIndex([], name="time"), dtype=float)
+    assert daily_tmax(empty).empty
+
+
+@pytest.mark.parametrize("column", ["R_A", "R_B", "R_C"])
+@pytest.mark.parametrize("value", [1.2, -0.1, float("inf"), float("-inf")])
+def test_label_contract_range_is_enforced_for_every_label(label_table, column, value):
+    bad = label_table.copy()
+    bad.loc["c0", column] = value
+    with pytest.raises(LabelError, match=r"\[0, 1\]"):
+        combine_equal(bad)
