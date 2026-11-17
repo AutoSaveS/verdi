@@ -671,3 +671,66 @@ def test_metric_suite_on_one_synthetic_experiment(rng):
     assert criteria.c1(0.001, 0.8) is True
     assert criteria.c2(0.80) is True
     assert criteria.c3(0.01) is True
+
+
+# --------------------------------------------------------------------------
+# Parameterised boundary and error-path regressions
+# --------------------------------------------------------------------------
+
+def test_rho_target_rejects_non_mapping_and_missing_latent_factor():
+    n = 10
+    indicators = {
+        "lst_mean_K": np.arange(n, dtype=float),
+        "soil_moisture_proxy": np.linspace(1.0, 2.0, n),
+        "wind_exposure": np.linspace(2.0, 3.0, n),
+        "soil_quality": np.linspace(3.0, 4.0, n),
+        "canopy_competition": np.linspace(4.0, 5.0, n),
+    }
+    latent = {name: np.linspace(0.0, 1.0, n) for name in
+              ("thermal", "water", "wind", "soil", "competition")}
+
+    with pytest.raises(TypeError, match="latent must be a mapping"):
+        rho_target([("thermal", np.arange(n))], indicators)  # type: ignore[arg-type]
+
+    missing = dict(latent)
+    missing.pop("thermal")
+    with pytest.raises(KeyError, match="latent factor 'thermal'"):
+        rho_target(missing, indicators)
+
+
+@pytest.mark.parametrize("n_bins", [-1, 2.5, "5", None])
+def test_expected_calibration_error_rejects_non_integer_bin_counts(n_bins):
+    with pytest.raises(ValueError, match="n_bins"):
+        expected_calibration_error(np.array([0.2, 0.8]), np.array([0.0, 1.0]),
+                                   n_bins=n_bins)
+
+
+def test_ece_handles_a_single_boundary_prediction():
+    assert expected_calibration_error(np.array([1.0]), np.array([1.0]), n_bins=10) == 0.0
+    assert expected_calibration_error(
+        np.array([1.0]), np.array([0.0]), n_bins=10
+    ) == pytest.approx(1.0)
+
+
+def test_aggregate_metrics_collects_non_numeric_entries():
+    with pytest.raises(MetricError) as failed:
+        aggregate_metrics({"object": object(), "good": lambda: 1.0})
+    assert failed.value.partial == {"good": 1.0}
+    assert any("object" in problem for problem in failed.value.problems)
+
+
+def test_acceptance_criteria_c2_and_c3_boundary_inputs():
+    criteria = AcceptanceCriteria()
+    assert criteria.c1(0.0, 0.6) is True
+    assert criteria.c1(1.0, 0.6) is False
+    assert criteria.c2(float("inf")) is False
+    with pytest.raises(ValueError, match="retention_value"):
+        criteria.c2("0.8")
+    with pytest.raises(ValueError, match="gap"):
+        criteria.c3("0.1")
+
+
+def test_retention_and_c3_gap_are_bounded_at_their_endpoints():
+    assert retention(0.8, 0.8) == pytest.approx(1.0)
+    assert retention(0.8, 0.0) == pytest.approx(0.0)
+    assert c3_gap(0.8, 0.8) == pytest.approx(0.0)
