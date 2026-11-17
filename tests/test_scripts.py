@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 from conftest import hidden_files, run_script  # noqa: E402
 from scripts import _common, build_labels, label_overlap, make_partition  # noqa: E402
 from scripts._common import ScriptError  # noqa: E402
+from verdi.errors import ConfigError  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
