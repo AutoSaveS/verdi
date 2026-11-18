@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import math
 import numbers
-from typing import Optional, Sequence, Tuple
+from collections.abc import Mapping as AbcMapping
+from typing import Callable, Iterable, Optional, Sequence, Tuple
 
 import torch
 
