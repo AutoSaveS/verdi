@@ -146,7 +146,9 @@ def require_shape(
 
     ``shape`` entries set to ``None`` are wildcards. With ``min_batch > 0``
     the tensor must carry a non-empty leading batch dimension, so an empty
-    batch is rejected before any reduction divides or averages over it.
+    batch is rejected before any reduction divides or averages over it. With
+    ``min_elements > 0`` the tensor must also contain at least that many
+    entries in total.
     """
     tensor = require_tensor(value, name=name, stage=stage)
     if min_batch > 0 and tensor.ndim == 0:
