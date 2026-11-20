@@ -191,6 +191,14 @@ def require_shape(
             field=name,
             value=tuple(tensor.shape),
         )
+    if min_elements > 0 and tensor.numel() < min_elements:
+        raise ModelError(
+            f"{name} must have at least {min_elements} element(s), "
+            f"got shape {tuple(tensor.shape)}",
+            stage=stage,
+            field=name,
+            value=tuple(tensor.shape),
+        )
     return tensor
 
 
