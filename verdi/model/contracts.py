@@ -19,6 +19,108 @@ import torch
 from ..errors import ModelError
 
 
+#: Named stages recognised by the model contract helpers.
+STAGES: Tuple[str, ...] = ("stage1", "stage2", "stage3", "e2e", "loss")
+
+
+def require_stage(stage: object, *, name: str = "stage") -> str:
+    """Return ``stage`` if it names a recognised model stage."""
+    if not isinstance(stage, str) or stage not in STAGES:
+        raise ModelError(
+            f"{name} must be one of {STAGES}, got {stage!r}",
+            stage=stage if isinstance(stage, str) else None,
+            field=name,
+            value=stage,
+        )
+    return stage
+
+
+def require_flag(value: object, *, name: str, stage: str) -> bool:
+    """Return ``value`` only when it is a strict ``bool``."""
+    if not isinstance(value, bool):
+        raise ModelError(
+            f"{name} must be True or False, got {value!r} ({type(value).__name__})",
+            stage=stage,
+            field=name,
+            value=value,
+        )
+    return value
+
+
+def require_choice(value: object, choices: Iterable[object], *, name: str,
+                   stage: str) -> object:
+    """Return ``value`` if it equals one of ``choices``."""
+    allowed = tuple(choices)
+    if not allowed:
+        raise ModelError(
+            f"no valid choices were supplied for {name}",
+            stage=stage,
+            field=name,
+        )
+    if value not in allowed:
+        raise ModelError(
+            f"{name} must be one of {allowed}, got {value!r}",
+            stage=stage,
+            field=name,
+            value=value,
+        )
+    return value
+
+
+def require_mapping(value: object, *, name: str, stage: str,
+                    allow_empty: bool = False) -> AbcMapping:
+    """Return ``value`` as a non-string mapping whose keys are strings."""
+    if not isinstance(value, AbcMapping):
+        raise ModelError(
+            f"{name} must be a mapping, got {type(value).__name__}",
+            stage=stage,
+            field=name,
+            value=type(value).__name__,
+        )
+    if not allow_empty and not value:
+        raise ModelError(
+            f"{name} must be a non-empty mapping",
+            stage=stage,
+            field=name,
+            value=0,
+        )
+    for key in value:
+        if not isinstance(key, str) or not key.strip():
+            raise ModelError(
+                f"{name} keys must be non-empty strings, got {key!r}",
+                stage=stage,
+                field=name,
+                value=key,
+            )
+    return value
+
+
+def collect_problems(checks: Iterable[Callable[[], None]], *, stage: str,
+                     field: str) -> None:
+    """Run independent check callables and raise one aggregated ``ModelError``.
+
+    Each check is expected to raise :class:`ModelError` on failure. All checks
+    are run so a caller sees every contract violation in one pass instead of
+    fixing them one at a time; a single failure still raises its original
+    error so field/shape details stay precise.
+    """
+    problems = []
+    for check in checks:
+        try:
+            check()
+        except ModelError as exc:
+            detail = exc.message
+            if exc.field and exc.field not in detail:
+                detail = f"{exc.field}: {detail}"
+            problems.append(detail)
+    if len(problems) == 1:
+        raise ModelError(problems[0], stage=stage, field=field)
+    if len(problems) > 1:
+        raise ModelError.from_problems(
+            problems, header=f"invalid {stage} {field}", stage=stage, field=field
+        )
+
+
 def require_tensor(value: object, *, name: str, stage: str) -> torch.Tensor:
     """Return ``value`` if it is a tensor, else raise :class:`ModelError`."""
     if not isinstance(value, torch.Tensor):
