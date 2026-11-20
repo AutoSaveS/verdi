@@ -358,13 +358,8 @@ def require_batch(
     batch_size: int,
 ) -> torch.Tensor:
     """Return ``value`` if its leading dimension equals ``batch_size``."""
-    tensor = require_shape(value, name=name, stage=stage, min_batch=0)
-    if tensor.ndim == 0:
-        raise ModelError(
-            f"{name} must carry a batch dimension of size {batch_size}, got a scalar",
-            stage=stage,
-            field=name,
-        )
+    batch_size = require_positive_int(batch_size, name="batch_size", stage=stage)
+    tensor = require_shape(value, name=name, stage=stage, min_batch=1)
     if tensor.shape[0] != batch_size:
         raise ModelError(
             f"{name} has batch size {tensor.shape[0]}, expected {batch_size}",
