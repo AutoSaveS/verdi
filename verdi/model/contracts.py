@@ -151,6 +151,13 @@ def require_shape(
     entries in total.
     """
     tensor = require_tensor(value, name=name, stage=stage)
+    if min_batch < 0 or min_elements < 0:
+        raise ModelError(
+            "min_batch and min_elements must be non-negative",
+            stage=stage,
+            field=name,
+            value=(min_batch, min_elements),
+        )
     if min_batch > 0 and tensor.ndim == 0:
         raise ModelError(
             f"{name} must be a batched tensor, got a scalar",
