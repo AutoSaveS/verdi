@@ -140,6 +140,7 @@ def require_shape(
     ndim: Optional[int] = None,
     shape: Optional[Sequence[Optional[int]]] = None,
     min_batch: int = 1,
+    min_elements: int = 0,
 ) -> torch.Tensor:
     """Return ``value`` as a tensor with the requested rank and shape.
 
