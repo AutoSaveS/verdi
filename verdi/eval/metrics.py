@@ -57,6 +57,8 @@ __all__ = [
     "UNLINKED_MAX_R2",
     "aggregate_metrics",
     "alignment_indicators",
+    "balanced_accuracy",
+    "binary_metrics",
     "c3_gap",
     "cmra",
     "cmrg",
