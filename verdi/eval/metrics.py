@@ -21,6 +21,21 @@ or an off-by-one binned statistic:
   :func:`dci_scores` (the "absent class" case) contribute ``0.0`` instead of
   an undefined entropy. Acceptance helpers treat ``nan`` as "criterion not
   met".
+* Classification helpers (:func:`classification_report`, :func:`binary_metrics`,
+  :func:`multiclass_accuracy`, :func:`balanced_accuracy`) treat an empty
+  prediction as a hard error naming ``y_pred``: it is always a caller bug,
+  never a degenerate score. ``NaN``/``inf`` inputs are rejected everywhere
+  instead of propagating silently. Zero-division in precision, recall, F1 or
+  per-class recall returns ``0.0`` (no positive predictions, no support or an
+  absent predicted class), while ``balanced_accuracy`` returns ``nan`` when no
+  class has support and ``macro_averages`` ignores undefined per-class recalls.
+  A class present in only one of ``y_true`` and ``y_pred`` is still reported
+  (with zero support or zero predictions as appropriate); pass
+  ``strict_labels=False`` to accept label alphabets that differ only by an
+  absent class, or ``strict_labels=True`` to reject any mismatch. A
+  single-class target with single-class predictions is scored normally and
+  flagged ``single_class=True`` in the report so callers do not mistake a
+  trivial 100 % score for evidence of skill.
 """
 
 from __future__ import annotations
