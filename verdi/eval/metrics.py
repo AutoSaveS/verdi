@@ -60,6 +60,7 @@ __all__ = [
     "balanced_accuracy",
     "binary_metrics",
     "c3_gap",
+    "classification_report",
     "cmra",
     "cmrg",
     "cohens_d",
