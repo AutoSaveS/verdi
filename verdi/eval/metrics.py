@@ -68,6 +68,8 @@ __all__ = [
     "dci_scores",
     "expected_calibration_error",
     "mae",
+    "macro_averages",
+    "multiclass_accuracy",
     "paired_bootstrap_ci",
     "r2_score",
     "retention",
