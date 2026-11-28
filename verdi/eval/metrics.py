@@ -807,6 +807,356 @@ def rho_target(latent: Mapping[str, np.ndarray],
 
 
 # --------------------------------------------------------------------------
+# Classification metrics
+# --------------------------------------------------------------------------
+
+#: Policy for class-label mismatches between ``y_true`` and ``y_pred``.
+#: ``"ignore"`` uses the union of both alphabets (reporting zero support or
+#: zero predictions for absent classes); ``"reject"`` requires identical label
+#: sets; ``"intersect"`` scores only labels present in both arrays.
+LabelPolicy = Union[str, bool]
+
+
+def _as_label_array(values: Any, name: str, *, allow_empty: bool = False) -> np.ndarray:
+    """Coerce a finite 1-D integer/string label vector, rejecting NaN and inf."""
+    try:
+        raw = np.asarray(values)
+    except (TypeError, ValueError):
+        raise MetricError(
+            f"{name} must be an array of class labels, got {type(values).__name__}",
+            field=name,
+            value=type(values).__name__,
+        ) from None
+    if raw.ndim == 0:
+        raise MetricError(
+            f"{name} must be a 1-D array of class labels, got the scalar {raw.item()!r}",
+            field=name,
+            value=raw.item(),
+        )
+    flat = raw.ravel()
+    if flat.size == 0:
+        if allow_empty:
+            return np.array([], dtype=object)
+        raise MetricError(f"{name} is empty", field=name, value=0)
+    # Float arrays may look numeric while holding NaN/inf; reject those even
+    # when they are integral-valued, and allow float labels only if finite.
+    if np.issubdtype(flat.dtype, np.floating):
+        bad = ~np.isfinite(flat)
+        if np.any(bad):
+            example = float(flat[bad][0])
+            raise MetricError(
+                f"{name} contains {int(bad.sum())} non-finite label(s), got {example!r}",
+                field=name,
+                value=example,
+            )
+    elif not np.issubdtype(flat.dtype, np.number) and not np.issubdtype(
+        flat.dtype, np.str_
+    ) and not np.issubdtype(flat.dtype, np.bytes_) and flat.dtype != object:
+        raise MetricError(
+            f"{name} must hold integer or string class labels, got {flat.dtype}",
+            field=name,
+            value=str(flat.dtype),
+        )
+    if np.issubdtype(flat.dtype, np.number) and np.any(flat != np.floor(flat)):
+        example = float(flat[flat != np.floor(flat)][0])
+        raise MetricError(
+            f"{name} must hold discrete class labels, got {example!r}",
+            field=name,
+            value=example,
+        )
+    if flat.dtype == object:
+        for entry in flat:
+            if entry is None or (isinstance(entry, float) and not np.isfinite(entry)):
+                raise MetricError(
+                    f"{name} contains a non-finite label, got {entry!r}",
+                    field=name,
+                    value=entry,
+                )
+    return flat
+
+
+def _resolved_classes(
+    true: np.ndarray,
+    pred: np.ndarray,
+    labels: Optional[Sequence[Any]],
+    *,
+    strict_labels: bool,
+) -> List[Any]:
+    """Resolve the class alphabet shared by truth and predictions."""
+    if labels is not None:
+        try:
+            resolved = list(labels)
+        except TypeError:
+            raise MetricError(
+                f"labels must be a sequence of class labels, got {type(labels).__name__}",
+                field="labels",
+                value=type(labels).__name__,
+            ) from None
+        if not resolved:
+            raise MetricError("labels must not be empty", field="labels", value=[])
+        if len(set(resolved)) != len(resolved):
+            raise MetricError("labels must not repeat a class", field="labels", value=resolved)
+        try:
+            hasher = set(resolved)
+            unknown_true = [v for v in dict.fromkeys(true.tolist()) if v not in hasher]
+            unknown_pred = [v for v in dict.fromkeys(pred.tolist()) if v not in hasher]
+        except TypeError:
+            hasher = set(map(str, resolved))
+            unknown_true = [v for v in dict.fromkeys(true.tolist()) if str(v) not in hasher]
+            unknown_pred = [v for v in dict.fromkeys(pred.tolist()) if str(v) not in hasher]
+        if unknown_true or unknown_pred:
+            raise MetricError(
+                "y_true/y_pred contain labels absent from labels",
+                field="labels",
+                value={"y_true": unknown_true, "y_pred": unknown_pred},
+            )
+        return resolved
+
+    true_classes = list(dict.fromkeys(true.tolist()))
+    pred_classes = list(dict.fromkeys(pred.tolist()))
+    try:
+        only_true = [c for c in true_classes if c not in pred_classes]
+        only_pred = [c for c in pred_classes if c not in true_classes]
+        union = true_classes + only_pred
+        ordered = union
+    except TypeError:
+        str_true = {str(c) for c in true_classes}
+        str_pred = {str(c) for c in pred_classes}
+        only_true = [c for c in true_classes if str(c) not in str_pred]
+        only_pred = [c for c in pred_classes if str(c) not in str_true]
+        ordered = true_classes + only_pred
+    if strict_labels and (only_true or only_pred):
+        raise MetricError(
+            "y_true and y_pred must contain the same classes "
+            f"(missing from y_pred: {only_true!r}; missing from y_true: {only_pred!r})",
+            field="y_pred",
+            value={"missing_from_pred": only_true, "missing_from_true": only_pred},
+        )
+    return ordered
+
+
+def _strict_labels_option(strict_labels: Optional[bool], labels: Optional[Sequence[Any]]) -> bool:
+    """Interpret the ``strict_labels``/``label_policy`` compatibility switch."""
+    if strict_labels is None:
+        return False
+    if isinstance(strict_labels, bool):
+        return strict_labels
+    raise MetricError(
+        f"strict_labels must be a boolean, got {strict_labels!r}",
+        field="strict_labels",
+        value=strict_labels,
+    )
+
+
+@_metric("classification_report")
+def classification_report(
+    y_true: Any,
+    y_pred: Any,
+    *,
+    labels: Optional[Sequence[Any]] = None,
+    strict_labels: Optional[bool] = None,
+    label_policy: LabelPolicy = "ignore",
+) -> Dict[str, Any]:
+    """Per-class and macro statistics for discrete classification labels.
+
+    Empty ``y_true`` or ``y_pred`` raises :class:`MetricError` naming the
+    offending argument; ``NaN``/``inf`` and fractional labels are rejected.
+
+    ``label_policy`` (or the ``strict_labels`` boolean alias) controls classes
+    present in only one array:
+
+    * ``"ignore"`` / ``False`` (default): score the union of both alphabets,
+      reporting zero support or zero predicted count for absent classes;
+    * ``"reject"`` / ``True``: require identical alphabets, raising
+      :class:`MetricError` otherwise;
+    * ``"intersect"``: score only classes present in both arrays.
+
+    Explicit ``labels`` fixes the alphabet and order, provided every observed
+    label is contained in it. Zero denominators yield ``0.0`` for precision,
+    recall and F1 (an absent predicted class or unsupported true class),
+    ``accuracy`` is the fraction of exact matches, ``macro_averages`` averages
+    the defined per-class recalls (``nan`` when none are defined), and
+    ``balanced_accuracy`` is ``nan`` when no class has support. A single-class
+    evaluation is scored normally and flagged via ``single_class=True``.
+    """
+    if strict_labels is not None:
+        policy = "reject" if _strict_labels_option(strict_labels, labels) else "ignore"
+    else:
+        policy = label_policy
+    if policy not in ("ignore", "reject", "intersect"):
+        raise MetricError(
+            f"label_policy must be 'ignore', 'reject' or 'intersect', got {policy!r}",
+            field="label_policy",
+            value=policy,
+        )
+
+    true = _as_label_array(y_true, "y_true")
+    pred = _as_label_array(y_pred, "y_pred")
+    if true.size != pred.size:
+        raise MetricError(
+            f"y_true and y_pred must have the same number of elements, "
+            f"got {true.size} and {pred.size}",
+            field="y_pred",
+            value={"expected": int(true.size), "got": int(pred.size)},
+        )
+
+    if policy == "intersect" and labels is not None:
+        raise MetricError(
+            "labels cannot be combined with label_policy='intersect'",
+            field="label_policy",
+            value=policy,
+        )
+    classes = _resolved_classes(true, pred, labels, strict_labels=(policy == "reject"))
+    if policy == "intersect":
+        try:
+            true_set = set(true.tolist())
+            pred_set = set(pred.tolist())
+            classes = [c for c in classes if c in true_set and c in pred_set]
+        except TypeError:
+            true_set = {str(c) for c in true.tolist()}
+            pred_set = {str(c) for c in pred.tolist()}
+            classes = [c for c in classes if str(c) in true_set and str(c) in pred_set]
+
+    correct = np.array([a == b for a, b in zip(true.tolist(), pred.tolist())], dtype=bool)
+    accuracy = float(correct.mean())
+
+    per_class: Dict[str, Dict[str, float]] = {}
+    recalls: List[float] = []
+    precisions: List[float] = []
+    f1s: List[float] = []
+    for cls in classes:
+        try:
+            is_true = np.array([v == cls for v in true.tolist()], dtype=bool)
+            is_pred = np.array([v == cls for v in pred.tolist()], dtype=bool)
+        except (TypeError, ValueError):
+            is_true = np.array([str(v) == str(cls) for v in true.tolist()], dtype=bool)
+            is_pred = np.array([str(v) == str(cls) for v in pred.tolist()], dtype=bool)
+        support = int(is_true.sum())
+        predicted = int(is_pred.sum())
+        tp = int((is_true & is_pred).sum())
+        precision = safe_ratio(tp, predicted, default=0.0)
+        recall = safe_ratio(tp, support, default=0.0)
+        f1 = safe_ratio(2.0 * precision * recall, precision + recall, default=0.0)
+        per_class[str(cls)] = {
+            "precision": precision,
+            "recall": recall,
+            "f1": f1,
+            "support": float(support),
+            "predicted": float(predicted),
+        }
+        precisions.append(precision)
+        recalls.append(recall)
+        f1s.append(f1)
+
+    defined_recalls = [r for r in recalls if np.isfinite(r)]
+    n_classes = len(classes)
+    return {
+        "accuracy": accuracy,
+        "macro_averages": macro_averages(per_class),
+        "balanced_accuracy": (float(np.mean(defined_recalls)) if defined_recalls else float("nan")),
+        "per_class": per_class,
+        "n_classes": n_classes,
+        "single_class": n_classes == 1,
+    }
+
+
+@_metric("macro_averages")
+def macro_averages(per_class: Mapping[str, Mapping[str, float]]) -> Dict[str, float]:
+    """Average per-class ``precision``/``recall``/``f1`` from a report.
+
+    Undefined (``nan``) entries are ignored; an empty mapping or a class with
+    no defined recall yields ``nan`` for the corresponding average.
+    """
+    if not isinstance(per_class, Mapping):
+        raise MetricError(
+            f"per_class must be a mapping, got {type(per_class).__name__}",
+            field="per_class",
+            value=type(per_class).__name__,
+        )
+    out: Dict[str, float] = {}
+    for metric_name in ("precision", "recall", "f1"):
+        values: List[float] = []
+        for name, stats in per_class.items():
+            if not isinstance(stats, Mapping) or metric_name not in stats:
+                raise MetricError(
+                    f"per_class[{name!r}] must provide {metric_name!r}",
+                    field="per_class",
+                    value=name,
+                )
+            value = _as_scalar(stats[metric_name], f"per_class[{name!r}][{metric_name!r}]")
+            if np.isfinite(value):
+                values.append(value)
+        out[metric_name] = float(np.mean(values)) if values else float("nan")
+    return out
+
+
+@_metric("multiclass_accuracy")
+def multiclass_accuracy(y_true: Any, y_pred: Any, *,
+                        strict_labels: Optional[bool] = None,
+                        label_policy: LabelPolicy = "ignore") -> float:
+    """Fraction of exactly matching labels; see :func:`classification_report`."""
+    return float(classification_report(
+        y_true, y_pred, strict_labels=strict_labels, label_policy=label_policy
+    )["accuracy"])
+
+
+@_metric("balanced_accuracy")
+def balanced_accuracy(y_true: Any, y_pred: Any, *,
+                      strict_labels: Optional[bool] = None,
+                      label_policy: LabelPolicy = "ignore") -> float:
+    """Mean per-class recall; ``nan`` when no class in ``y_true`` has support."""
+    return float(classification_report(
+        y_true, y_pred, strict_labels=strict_labels, label_policy=label_policy
+    )["balanced_accuracy"])
+
+
+@_metric("binary_metrics")
+def binary_metrics(y_true: Any, y_pred: Any, *,
+                   positive: Any = 1,
+                   strict_labels: Optional[bool] = None,
+                   label_policy: LabelPolicy = "ignore") -> Dict[str, float]:
+    """Binary precision, recall, F1, accuracy and support for ``positive``.
+
+    The two arrays may hold any two discrete labels (for example ``0``/``1`` or
+    ``False``/``True``); ``positive`` names the class treated as positive. When
+    ``positive`` is absent from both arrays its statistics are ``0.0``.
+    Zero-division in precision, recall or F1 returns ``0.0`` rather than
+    ``nan``/``inf``.
+    """
+    report = classification_report(
+        y_true, y_pred, strict_labels=strict_labels, label_policy=label_policy
+    )
+    true = _as_label_array(y_true, "y_true")
+    pred = _as_label_array(y_pred, "y_pred")
+    try:
+        is_pos_true = np.array([v == positive for v in true.tolist()], dtype=bool)
+        is_pos_pred = np.array([v == positive for v in pred.tolist()], dtype=bool)
+    except (TypeError, ValueError):
+        is_pos_true = np.array([str(v) == str(positive) for v in true.tolist()], dtype=bool)
+        is_pos_pred = np.array([str(v) == str(positive) for v in pred.tolist()], dtype=bool)
+    tp = float((is_pos_true & is_pos_pred).sum())
+    predicted = float(is_pos_pred.sum())
+    support = float(is_pos_true.sum())
+    stats = report["per_class"].get(str(positive))
+    precision = stats["precision"] if stats is not None else safe_ratio(0.0, 0.0, default=0.0)
+    recall = stats["recall"] if stats is not None else safe_ratio(0.0, 0.0, default=0.0)
+    f1 = stats["f1"] if stats is not None else safe_ratio(0.0, 0.0, default=0.0)
+    return {
+        "tp": tp,
+        "fp": predicted - tp,
+        "fn": support - tp,
+        "tn": float((~is_pos_true & ~is_pos_pred).sum()),
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "accuracy": float(report["accuracy"]),
+        "support": support,
+        "predicted_positive": predicted,
+        "single_class": bool(report["single_class"]),
+    }
+
+
+# --------------------------------------------------------------------------
 # Calibration
 # --------------------------------------------------------------------------
 
