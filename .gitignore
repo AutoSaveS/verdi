@@ -6,10 +6,20 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-.DS_Store
+# Tool caches and coverage output.
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
 # Raw provider data is never committed; the docs say where it comes from.
 data/raw/
 data/*/raw/
+# Outputs of the default script invocations (build_labels.py writes data/example_*.csv).
+data/example_*.csv
+data/example_*.tsv
+data/example_*.parquet
 runs/
 logs/
 outputs/
