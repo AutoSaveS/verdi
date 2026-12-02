@@ -23,3 +23,6 @@ data/example_*.parquet
 runs/
 logs/
 outputs/
+.DS_Store
+.idea/
+.vscode/
