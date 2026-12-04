@@ -45,11 +45,16 @@ def _finite_coordinate(value: object, *, name: str) -> float:
 
 
 def _as_float_array(values: object, *, name: str) -> np.ndarray:
-    """Convert point coordinates to a float array, rejecting non-numeric input."""
+    """Convert point coordinates to a float array, rejecting non-numeric input.
+
+    Numeric strings are rejected before NumPy can coerce them: a list such as
+    ``["10.0"]`` is textual input for a coordinate, not a number. Object
+    arrays are accepted only when every entry is a real number.
+    """
     if isinstance(values, (str, bytes)):
         raise DataError(f"{name} must be numeric", field=name, value=values)
     try:
-        return np.asarray(values, dtype=float)
+        array = np.asarray(values)
     except (TypeError, ValueError) as error:
         raise DataError(
             f"{name} must contain numeric values",
