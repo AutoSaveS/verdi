@@ -1,25 +1,26 @@
-"""Loss terms of the three stages.
+"""Loss terms of the three stages (Section 2.4-2.5; Supplementary Section S1).
 
-Stage 1::
+Stage 1 (Eq. S5)::
 
     L_S1 = ||V - V_hat||^2 + ||E - E_hat||^2 + L_dis + lambda_r * ||R* - H_psi(z)||^2
     L_dis = beta * KL(q(z) || N(0, I))
           + lambda_TC * KL(q(z) || prod_k q(z^k))
           + lambda_a * sum_{(i,j) in P_k} L_align^k(z_i, z_j)
 
-Stage 2::
+Stage 2 (Eqs. S9-S10)::
 
     L_MSM = E[ sum_{n in M_mask} ||x_n - x_hat_n||^2 ],  |M_mask| = floor(0.4 N_i)
     L_S2  = ||V_hat - V||^2 + ||E_hat - E||^2 + lambda_z * ||z_gt - z_sens||^2
             + lambda_r * ||R* - R_hat||^2
 
 ``GaussianNLL`` trains the predicted sigma under ``V_hat ~ N(mu_V, sigma_V)``
-and can be switched off. The total-correlation term is the density-ratio
-estimate of Chen et al. (2018).
+and can be switched off. The total-correlation term is the minibatch
+density-ratio estimate of Chen et al. (2018).
 """
 
 from __future__ import annotations
 
+import math
 from typing import Optional, Tuple
 
 import torch
@@ -33,31 +34,38 @@ def kl_to_standard_normal(mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tens
 
 
 def total_correlation(z: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
-    """Density-ratio estimate of total correlation, per sample.
+    """Minibatch estimate of total correlation, per sample.
 
-    ``log q(z) - sum_k log q(z_k)``, with q and q_k Gaussian. The log densities
-    are computed under the aggregate posterior, so this is the standard
-    minibatch estimate (Chen et al. 2018, Eq. 6).
+    ``log q(z) - sum_k log q(z_k)``, where ``q(z) = (1/B) sum_i q(z | x_i)`` is
+    the minibatch aggregate posterior (Chen et al. 2018, Eq. 6).
     """
-    # log q(z) under the minibatch aggregate posterior.
-    log_qz = _log_density(z, mu, log_var, batch_mean=True)
-    # sum_k log q(z_k) under the marginal of each factor.
+    # log q(z_j) under the minibatch aggregate posterior, shape (B,).
+    log_qz = _log_density(z, mu, log_var, batch_mean=True, per_factor=False)
+    # sum_k log q(z_{j,k}) under each factor marginal, shape (B,).
     log_qz_factor = _log_density(z, mu, log_var, batch_mean=True, per_factor=True).sum(dim=-1)
     return log_qz - log_qz_factor
 
 
 def _log_density(z: torch.Tensor, mu: torch.Tensor, log_var: torch.Tensor,
                  batch_mean: bool = True, per_factor: bool = False) -> torch.Tensor:
-    """Log N(z; mu_i, var_i) for every i, summed over the latent axes."""
-    z = z.unsqueeze(0)                      # 1 x B x K
-    mu = mu.unsqueeze(1)                    # B x 1 x K
-    log_var = log_var.unsqueeze(1)          # B x 1 x K
-    var = torch.exp(log_var)
-    log2pi = float(torch.log(torch.tensor(2.0 * torch.pi)))
-    value = -0.5 * (log2pi + log_var + (z - mu) ** 2 / var)
-    if per_factor:
-        return value.squeeze(0)             # B x B x K
-    return value.sum(dim=-1).squeeze(0)     # B x B
+    """Evaluate log N(z_j; mu_i, var_i) across the minibatch mixture.
+
+    Returns shape ``(B,)`` (or ``(B, K)`` when ``per_factor=True``) if
+    ``batch_mean`` is set, reducing over mixture component ``i`` via
+    ``logsumexp - log(B)``; otherwise returns the full pairwise matrix.
+    """
+    batch_size = z.shape[0]
+    z_expanded = z.unsqueeze(1)             # B (sample j) x 1 x K
+    mu_expanded = mu.unsqueeze(0)           # 1 x B (component i) x K
+    log_var_expanded = log_var.unsqueeze(0)  # 1 x B x K
+    var = torch.exp(log_var_expanded)
+    log2pi = math.log(2.0 * math.pi)
+    value = -0.5 * (log2pi + log_var_expanded + (z_expanded - mu_expanded) ** 2 / var)  # B x B x K
+    if not per_factor:
+        value = value.sum(dim=-1)           # B x B
+    if batch_mean:
+        return torch.logsumexp(value, dim=1) - math.log(max(batch_size, 1))
+    return value
 
 
 def weak_supervision_align(z: torch.Tensor, pairs_i: torch.Tensor,

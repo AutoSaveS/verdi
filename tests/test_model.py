@@ -14,7 +14,13 @@ from verdi.model import (
     make_mask,
     reasoning_cascade,
 )
-from verdi.model.losses import CrossStageConsistency, StageOneLoss, StageTwoLoss, end_to_end_loss
+from verdi.model.losses import (
+    CrossStageConsistency,
+    StageOneLoss,
+    StageTwoLoss,
+    end_to_end_loss,
+    total_correlation,
+)
 
 
 def test_stage1_forward_shapes():
@@ -44,6 +50,17 @@ def test_stage1_loss_terms_are_finite():
                                  out["log_var"], out["z"], r_star, out["r_hat"])
     assert torch.isfinite(loss)
     assert {"reconstruction", "kl", "total_correlation", "resilience"} <= set(parts)
+
+
+def test_total_correlation_detects_correlated_factors():
+    torch.manual_seed(0)
+    log_var = torch.full((64, 6), -4.0)
+    shared = torch.randn(64, 1).expand(64, 6).contiguous()
+    independent = torch.randn(64, 6)
+    tc_corr = total_correlation(shared, shared, log_var).mean()
+    tc_indep = total_correlation(independent, independent, log_var).mean()
+    assert tc_corr > 1.0
+    assert tc_corr > tc_indep + 0.5
 
 
 def test_stage2_zero_padding_and_variable_length():

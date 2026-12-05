@@ -1,9 +1,9 @@
-"""Evaluation metrics for the VERDI experiments (Tables 4-7; Appendix F)."""
+"""Evaluation metrics for the VERDI experiments (Tables 5-9; Supplementary Sections S5-S9)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -118,8 +118,8 @@ def cmrg(r2_pretrained: float, r2_scratch: float) -> float:
 
 
 #: Modality pairs with an expected physical link, each with the minimum
-#: reconstruction R^2 specified in advance (Appendix C.2). They are checks of
-#: predictive association between modalities.
+#: reconstruction R^2 specified in advance (Supplementary Section S6.2). They
+#: are checks of predictive association between modalities.
 LINKED_PAIRS: Dict[Tuple[str, str], float] = {
     ("m2", "m5"): 0.30,   # thermal <-> soil moisture (evapotranspiration)
     ("m1", "m5"): 0.25,   # greenness <-> water (growth dynamics)
@@ -132,7 +132,7 @@ UNLINKED_MAX_R2 = 0.15
 
 def cross_modal_pair_checks(r2: Dict[Tuple[str, str], float],
                             unlinked: Sequence[Tuple[str, str]] = (("m3", "m6"),)) -> Dict[str, bool]:
-    """Check reconstruction R^2 of selected modality pairs (Appendix C.2).
+    """Check reconstruction R^2 of selected modality pairs (Supplementary Section S6.2).
 
     ``r2`` maps an (i, j) pair of the 6 x 6 cross-modal matrix to its R^2; the
     order of a pair does not matter. Linked pairs pass when R^2 exceeds the
@@ -152,33 +152,71 @@ def cross_modal_pair_checks(r2: Dict[Tuple[str, str], float],
 
 
 def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) -> Dict[str, float]:
-    """Disentanglement, completeness and informativeness (DCI).
+    """Disentanglement, completeness and informativeness (DCI; Supplementary Section S5.1).
 
-    A Lasso regression is fitted from the estimated factors to the ground-truth
-    generative factors and scored with the standard DCI definitions.
+    Fits a Lasso regression matrix ``W`` in ``R^{D x K_tgt}`` from the estimated
+    latent factors to the target variables (Eastwood & Williams, 2018),
+    returning scores in ``[0, 1]``:
 
-    ``alpha`` is the Lasso penalty.
+    * ``disentanglement``: ``sum_i rho_i (1 - H_{K_tgt}(P_{i,.}))`` weighted by
+      relative latent importance ``rho_i``;
+    * ``completeness``: mean ``1 - H_D(P_{.,j})`` over target factors ``j``;
+    * ``informativeness``: mean clipped ``R^2`` in ``[0, 1]`` across targets.
     """
     from sklearn.linear_model import Lasso
 
     factors = np.asarray(factors, dtype=float)
     targets = np.asarray(targets, dtype=float)
-    importance = np.zeros((factors.shape[1], targets.shape[1]))
-    for i in range(targets.shape[1]):
-        model = Lasso(alpha=alpha).fit(factors, targets[:, i])
-        importance[:, i] = np.abs(model.coef_)
+    n_latent = factors.shape[1]
+    n_targets = targets.shape[1]
+    importance = np.zeros((n_latent, n_targets), dtype=float)
+    r2_per_target = np.zeros(n_targets, dtype=float)
 
-    def normalised(m: np.ndarray) -> np.ndarray:
-        col_sums = m.sum(axis=0, keepdims=True)
-        col_sums[col_sums == 0] = 1.0
-        return m / col_sums
+    for j in range(n_targets):
+        model = Lasso(alpha=alpha).fit(factors, targets[:, j])
+        importance[:, j] = np.abs(model.coef_)
+        pred = model.predict(factors)
+        score = r2_score(targets[:, j], pred)
+        r2_per_target[j] = float(np.clip(score, 0.0, 1.0)) if np.isfinite(score) else 0.0
 
-    m = normalised(importance)
-    row_sums = m.sum(axis=1)
-    row_sums[row_sums == 0] = 1.0
-    disentanglement = float(np.mean(1.0 - m.sum(axis=0) + np.max(m, axis=0) / m.sum(axis=0)))
-    completeness = float(np.mean(1.0 - row_sums + np.max(m, axis=1) / row_sums))
-    informativeness = float(np.mean(np.abs(importance).sum(axis=0)))
+    informativeness = float(np.mean(r2_per_target)) if n_targets else 0.0
+    total_importance = float(importance.sum())
+    if total_importance == 0.0:
+        return {
+            "disentanglement": 0.0,
+            "completeness": 0.0,
+            "informativeness": informativeness,
+            "mean": float(np.mean([0.0, 0.0, informativeness])),
+        }
+
+    row_sums = importance.sum(axis=1)
+    disent_per_dim = np.zeros(n_latent, dtype=float)
+    for i in range(n_latent):
+        if row_sums[i] <= 0.0:
+            continue
+        if n_targets <= 1:
+            disent_per_dim[i] = 1.0
+        else:
+            p = importance[i] / row_sums[i]
+            nz = p > 0.0
+            entropy = -float(np.sum(p[nz] * np.log(p[nz])) / np.log(n_targets))
+            disent_per_dim[i] = float(np.clip(1.0 - entropy, 0.0, 1.0))
+    disentanglement = float(np.sum((row_sums / total_importance) * disent_per_dim))
+
+    col_sums = importance.sum(axis=0)
+    comp_per_target = np.zeros(n_targets, dtype=float)
+    for j in range(n_targets):
+        if col_sums[j] <= 0.0:
+            continue
+        if n_latent <= 1:
+            comp_per_target[j] = 1.0
+        else:
+            p = importance[:, j] / col_sums[j]
+            nz = p > 0.0
+            entropy = -float(np.sum(p[nz] * np.log(p[nz])) / np.log(n_latent))
+            comp_per_target[j] = float(np.clip(1.0 - entropy, 0.0, 1.0))
+    completeness = float(np.mean(comp_per_target))
+
     return {
         "disentanglement": disentanglement,
         "completeness": completeness,
@@ -188,33 +226,79 @@ def dci_scores(factors: np.ndarray, targets: np.ndarray, alpha: float = 0.02) ->
 
 
 ALIGNMENT_PAIRS: Tuple[Tuple[str, str], ...] = (
-    ("thermal", "lst_mean_K"),
-    ("water", "soil_oc_g_kg"),           # e9 x e10
-    ("wind", "wind_speed_ms"),           # e12 / e4
-    ("soil", "soil_clay_pct"),           # e9 + e10
-    ("competition", "planting_density"),  # v6 x v5
+    ("thermal", "lst_mean_K"),              # e6
+    ("water", "soil_moisture_proxy"),       # e9 * e10 (soil_oc_g_kg * soil_clay_pct)
+    ("wind", "wind_exposure"),              # e12 / e4 (wind_speed_ms / sky_view_factor)
+    ("soil", "soil_quality"),               # e9 + e10 (soil_oc_g_kg + soil_clay_pct)
+    ("competition", "canopy_competition"),  # v6 * v5  (planting_density * canopy_cover_ratio)
 )
-#: The five latent-indicator alignment pairs. ``rho_target`` averages
-#: |Spearman| over the pairs.
+#: The five latent-indicator alignment pairs (Supplementary Table S16).
+#: ``rho_target`` averages |Spearman| over the pairs.
 
 
-def rho_target(latent: np.ndarray, indicators: np.ndarray) -> float:
-    """Mean absolute Spearman correlation over the alignment pairs.
+def alignment_indicators(variables: Mapping[str, np.ndarray],
+                         eps: float = 1e-6) -> Dict[str, np.ndarray]:
+    """Derive the five target alignment indicators of Supplementary Table S16
+    from raw schema columns, or pass through already computed indicators.
+    """
+    out: Dict[str, np.ndarray] = {}
+    if "lst_mean_K" in variables:
+        out["lst_mean_K"] = np.asarray(variables["lst_mean_K"], dtype=float)
 
-    ``latent`` and ``indicators`` are keyed by the names in
-    :data:`ALIGNMENT_PAIRS`. A name that is absent from the supplied mapping
-    raises ``KeyError`` rather than being dropped, so the average is always
-    taken over all five pairs.
+    if "soil_moisture_proxy" in variables:
+        out["soil_moisture_proxy"] = np.asarray(variables["soil_moisture_proxy"], dtype=float)
+    elif "soil_oc_g_kg" in variables and "soil_clay_pct" in variables:
+        out["soil_moisture_proxy"] = (
+            np.asarray(variables["soil_oc_g_kg"], dtype=float)
+            * np.asarray(variables["soil_clay_pct"], dtype=float)
+        )
+
+    if "wind_exposure" in variables:
+        out["wind_exposure"] = np.asarray(variables["wind_exposure"], dtype=float)
+    elif "wind_speed_ms" in variables and "sky_view_factor" in variables:
+        svf = np.maximum(np.asarray(variables["sky_view_factor"], dtype=float), eps)
+        out["wind_exposure"] = np.asarray(variables["wind_speed_ms"], dtype=float) / svf
+
+    if "soil_quality" in variables:
+        out["soil_quality"] = np.asarray(variables["soil_quality"], dtype=float)
+    elif "soil_oc_g_kg" in variables and "soil_clay_pct" in variables:
+        out["soil_quality"] = (
+            np.asarray(variables["soil_oc_g_kg"], dtype=float)
+            + np.asarray(variables["soil_clay_pct"], dtype=float)
+        )
+
+    if "canopy_competition" in variables:
+        out["canopy_competition"] = np.asarray(variables["canopy_competition"], dtype=float)
+    elif "planting_density" in variables and "canopy_cover_ratio" in variables:
+        out["canopy_competition"] = (
+            np.asarray(variables["planting_density"], dtype=float)
+            * np.asarray(variables["canopy_cover_ratio"], dtype=float)
+        )
+    return out
+
+
+def rho_target(latent: Mapping[str, np.ndarray],
+               indicators: Mapping[str, np.ndarray]) -> float:
+    """Mean absolute Spearman correlation over the five alignment pairs.
+
+    ``indicators`` may supply either the five indicator keys in
+    :data:`ALIGNMENT_PAIRS` or the raw ``V``/``E`` columns from which
+    :func:`alignment_indicators` derives them (Supplementary Table S16). Any
+    absent factor or indicator raises ``KeyError`` rather than being dropped.
     """
     from scipy.stats import spearmanr
 
+    resolved = alignment_indicators(indicators)
     values = []
     for latent_name, indicator_name in ALIGNMENT_PAIRS:
         if latent_name not in latent:
             raise KeyError(f"latent factor {latent_name!r} is missing")
-        if indicator_name not in indicators:
-            raise KeyError(f"indicator {indicator_name!r} is missing")
-        rho, _ = spearmanr(latent[latent_name], indicators[indicator_name])
+        if indicator_name not in resolved:
+            raise KeyError(
+                f"indicator {indicator_name!r} is missing (supply it directly or "
+                "provide its constituent V/E columns; see Supplementary Table S16)"
+            )
+        rho, _ = spearmanr(latent[latent_name], resolved[indicator_name])
         if np.isfinite(rho):
             values.append(abs(float(rho)))
     return float(np.mean(values)) if values else float("nan")
@@ -229,7 +313,7 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
     """Expected calibration error with ``n_bins`` equal-width bins.
 
     ``ECE = sum_b (|B_b| / N) |acc(B_b) - conf(B_b)|``; the acceptance
-    threshold is ``ECE < 0.10`` per city under P3 (Appendix C.2).
+    threshold is ``ECE < 0.10`` per city under P3 (Supplementary Section S6.2).
     """
     probabilities = np.asarray(probabilities, dtype=float).ravel()
     correct = np.asarray(correct, dtype=float).ravel()
@@ -254,7 +338,7 @@ def expected_calibration_error(probabilities: np.ndarray, correct: np.ndarray,
 
 @dataclass
 class AcceptanceCriteria:
-    """Acceptance criteria C1-C3 (Tables 5 and 6)."""
+    """Acceptance criteria C1-C3 (Tables 5-7)."""
     retention_threshold: float = 0.80      # C2
     c3_gap_threshold: float = 0.05         # C3
     alpha: float = 0.01                    # p < 0.01

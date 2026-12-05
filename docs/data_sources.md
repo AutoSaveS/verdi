@@ -14,7 +14,7 @@ variable needs.
 | Projected CRS | EPSG:32618 | EPSG:32631 | EPSG:32755 |
 | Tree census | TreesCount! 2015 | Les Arbres de Paris | Urban Forest Visual |
 | Census health field | Yes | No | Yes |
-| Modalities retained | 5-6 | 3 | 2 |
+| Modalities retained | 5-6 | 3-4 | 1-2 |
 
 Grid resolution is 100 m by default, ablated over 50-200 m.
 
@@ -22,14 +22,16 @@ Grid resolution is 100 m by default, ablated over 50-200 m.
 
 | ID | Modality | Resolution | Frequency | NYC | Paris | Melbourne |
 |---|---|---|---|---|---|---|
-| m1 | Satellite multispectral (Sentinel-2) | 10 m | 5-day | yes | yes | yes |
+| m1 | Satellite multispectral (Sentinel-2 / Landsat) | 10-30 m | 5-16 day | yes | yes | yes |
 | m2 | Thermal infrared (Landsat 8/9 B10) | 100 m | 16-day | yes | no | no |
 | m3 | Weather stations | point | hourly | yes | partial | no |
 | m4 | ERA5-Land reanalysis | 9 km | hourly | yes | yes | no |
 | m5 | SMAP soil moisture | 9 km | 2-3 day | yes | no | no |
-| m6 | Static GIS | vector | static | yes | yes | yes |
+| m6 | Static GIS | 10 m / vector | static | yes | yes | yes |
 
-Per-city configurations: NYC six modalities, Paris three, Melbourne two.
+Per-city retained modality ranges: NYC 5-6 (six available; `m3` weather stations
+partial at periphery), Paris 3-4 (`m1`, `m4`, `m6` full; `m3` partial `< 50 %`
+coverage), Melbourne 1-2 (`m1`, `m6`).
 
 ## Vegetation variables (V)
 
@@ -67,8 +69,10 @@ Per-city configurations: NYC six modalities, Paris three, Melbourne two.
 | e13 | dist_green_m | Parks and OSM | Euclidean distance from the cell centre |
 | e14 | land_use_embed | WorldCover | dominant class embedding |
 
-Eight of the fourteen environmental variables come from globally uniform
-products; `e1`-`e5` and `e13` need city-specific sources.
+Eleven of the fourteen environmental variables come from globally uniform
+products (`e1`, `e6`-`e12`, `e14`) or global GHSL and OpenStreetMap fallbacks
+(`e3`, `e13`); three building-morphology variables (`e2`, `e4`, `e5`) rely on
+municipal layers.
 
 ## Census field mapping
 

@@ -1,6 +1,6 @@
 """Spatial partitioning: super-blocks, train/validation/test and hold-out.
 
-Appendix A.5: 5Delta x 5Delta super-blocks are assigned to
+Section 2.2 and Supplementary Section S4.5: 5Delta x 5Delta super-blocks are assigned to
 train/validation/test in 70/15/15 proportions, and 10 % of the training
 partition per city is held out for cross-city generalization. The assignment
 is deterministic for a given seed.

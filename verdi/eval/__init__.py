@@ -3,6 +3,7 @@
 from .metrics import (
     ALIGNMENT_PAIRS,
     AcceptanceCriteria,
+    alignment_indicators,
     c3_gap,
     cmra,
     cmrg,
@@ -20,6 +21,7 @@ from .metrics import (
 __all__ = [
     "ALIGNMENT_PAIRS",
     "AcceptanceCriteria",
+    "alignment_indicators",
     "c3_gap",
     "cmra",
     "cmrg",

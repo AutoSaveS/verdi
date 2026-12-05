@@ -1,8 +1,8 @@
 """Parameters of the VERDI workflow.
 
-Values follow Section 3 and Appendices A and E of the accompanying paper.
-Parameters that have no fixed value in the paper are exposed here with a
-default so that each run can record the setting it used.
+Values follow Section 2 and Supplementary Sections S1, S4, S8 and S9 of the
+accompanying paper. Parameters that have no fixed value in the paper are
+exposed here with a default so that each run can record the setting it used.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Tuple
 
 # --------------------------------------------------------------------------
-# Proxy labels (Section 3.1; Appendix A.3)
+# Proxy labels (Section 2.3; Supplementary Section S4.3)
 # --------------------------------------------------------------------------
 
 #: R*_A composite weights P_i = 0.4 h_i + 0.4 n_i + 0.2 d_i.
@@ -20,7 +20,7 @@ R_A_WEIGHTS: Dict[str, float] = {"health": 0.4, "ndvi_pct": 0.4, "dbh_pct": 0.2}
 #: Minimum number of conspecific individuals for a species to be ranked.
 R_A_MIN_SPECIES_N = 500
 
-#: Census health grades harmonised to [0, 1] (Table A.16).
+#: Census health grades harmonised to [0, 1] (Supplementary Table S7).
 #: NYC: Good/Fair/Poor. Melbourne: ULE classes. Paris: no health field.
 HEALTH_GRADES: Dict[str, Dict[str, float]] = {
     "nyc": {"Good": 1.0, "Fair": 0.6, "Poor": 0.2},
@@ -35,21 +35,21 @@ R_B_EVENT_PERCENTILE = 95.0     # city-specific 95th percentile of T_max
 R_B_ERA5_YEARS = (2018, 2023)   # ERA5-Land record used for the events
 R_B_NDVI_WINDOW_DAYS = 14       # pre/post Sentinel-2 pairs within 14 days
 R_B_CLOUD_MAX_PCT = 10.0        # cloud < 10 %
-R_B_NDVI_FLOOR = 0.2            # denominator floor in Eq. A.1
+R_B_NDVI_FLOOR = 0.2            # denominator floor in Eq. S17
 R_B_CLIP = (0.0, 1.0)           # "clipped to [0, 1]"
 
-#: R*_C species-baseline deviation (Eq. A.2).
+#: R*_C species-baseline deviation (Eq. S18).
 #: Statistic used for the species baseline: "median" or "mean".
 R_C_BASELINE_STATISTIC = "median"
 #: Apply an additional min-max rescaling to [0, 1] after the sigmoid.
 R_C_APPLY_MINMAX = False
 
-#: Label fusion (Appendix A.4; Table A.20).
+#: Label fusion (Supplementary Section S4.4, Table S11).
 #: R*_C is the primary target; it is available in all three cities.
 PRIMARY_LABEL = "R_C"
 
 # --------------------------------------------------------------------------
-# Study areas and grid (Section 3.1, Table 3)
+# Study areas and grid (Section 2.2, Table 3)
 # --------------------------------------------------------------------------
 
 #: Grid cell size in metres, and the sizes used for the resolution ablation.
@@ -66,7 +66,7 @@ STUDY_AREAS: Dict[str, Dict[str, object]] = {
                   "area_km2": 2666, "crs": "EPSG:32755", "summer": "Dec-Feb"},
 }
 
-#: Cell exclusion rules (Appendix A.5).
+#: Cell exclusion rules (Supplementary Section S4.5).
 EXCLUDE_WATER_FRACTION = 0.80          # water-body fraction > 80 %
 EXCLUDE_NDVI_IF_NO_TREES = 0.15        # n_trees = 0 and NDVI < 0.15
 EXCLUDE_MIN_COMPLETENESS = 0.70        # data completeness < 70 %
@@ -74,7 +74,7 @@ OUTLIER_BOUNDS = {"ndvi": (0.0, 1.0), "dbh_cm": (0.0, 200.0),
                   "building_height_m": (0.0, 300.0)}
 
 # --------------------------------------------------------------------------
-# Spatial partitioning (Appendix A.5)
+# Spatial partitioning (Section 2.2; Supplementary Section S4.5)
 # --------------------------------------------------------------------------
 
 SUPERBLOCK_CELLS = 5                  # 5Δ x 5Δ super-blocks
@@ -84,12 +84,12 @@ CROSS_CITY_HOLDOUT = 0.10             # 10 % of the training partition
 PARTITION_SEED = 20260101
 
 # --------------------------------------------------------------------------
-# Model (Section 3.2; Appendix E, Table E.30)
+# Model (Section 2.4; Supplementary Section S8, Table S23)
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class Stage1Config:
-    """Stage 1, Spatial World Model (Section 3.2.1, Table E.30)."""
+    """Stage 1, Spatial World Model (Section 2.4.1; Supplementary Table S23)."""
     hidden: Tuple[int, int] = (128, 128)     # d -> 128 -> 128, LayerNorm, ReLU
     attn_layers: int = 2                     # "2 layers, 4 heads, d_model=128"
     attn_heads: int = 4
@@ -111,7 +111,7 @@ LATENT_FACTORS = ("thermal", "water", "wind", "soil", "competition", "residual")
 
 @dataclass(frozen=True)
 class Stage2Config:
-    """Stage 2, Masked Sensor Transformer (Section 3.2.2, Table E.30)."""
+    """Stage 2, Masked Sensor Transformer (Section 2.4.2; Supplementary Table S23)."""
     d_model: int = 256                       # modality projection -> d = 256
     layers: int = 6                          # "6 layers, 8 heads, FFN 1024"
     heads: int = 8
@@ -129,7 +129,7 @@ class Stage2Config:
 
 @dataclass(frozen=True)
 class Stage3Config:
-    """Stage 3, diagnostic reasoning (Section 3.2.3, Table E.30)."""
+    """Stage 3, diagnostic reasoning (Section 2.4.3; Supplementary Table S23)."""
     n_clusters: int = 0                      # 0 = select C by BIC
     covariance_type: str = "full"
     #: Healthy-baseline threshold tau and vulnerability threshold tau_vuln.
@@ -146,7 +146,7 @@ class Stage3Config:
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    """Training settings (Section 3.3, Table E.31)."""
+    """Training settings (Section 2.5; Supplementary Table S24)."""
     stage1_epochs: int = 150
     stage1_beta_anneal_epochs: int = 50
     stage2_pretrain_epochs: int = 100
@@ -166,9 +166,9 @@ class TrainingConfig:
 
 @dataclass(frozen=True)
 class MetricsConfig:
-    """Evaluation settings (Tables 4-7; Appendix F)."""
+    """Evaluation settings (Tables 5-9; Supplementary Sections S6.2 and S9)."""
     ece_bins: int = 10                       # equal-width bins for ECE
-    ece_threshold: float = 0.10              # ECE < 0.10, per city under P3 (Appendix C.2)
+    ece_threshold: float = 0.10              # ECE < 0.10, per city under P3 (Supplementary Section S6.2)
     bootstrap_n: int = 10_000                # paired bootstrap resamples
     alpha_adjusted: float = 0.0033           # Bonferroni-adjusted alpha
     ci_level: float = 0.95

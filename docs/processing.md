@@ -1,6 +1,6 @@
 # Processing pipeline
 
-`verdi/data/` implements the data-processing steps of Appendix A.5.
+`verdi/data/` implements the data-processing steps of Section 2.2 and Supplementary Section S4.5.
 
 ## Steps
 

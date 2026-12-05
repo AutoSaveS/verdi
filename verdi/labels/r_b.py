@@ -1,6 +1,6 @@
 """R*_B: short-term NDVI retention around qualifying heat events.
 
-Appendix A.3. A qualifying heat event is at least three
+Supplementary Section S4.3. A qualifying heat event is at least three
 consecutive days with daily maximum air temperature above the city-specific
 95th percentile of the ERA5-Land record for 2018-2023. Retention is computed
 from cloud-filtered Sentinel-2 pre/post pairs within 14 days:
@@ -73,7 +73,7 @@ def detect_heat_events(
 
 
 def retention(ndvi_pre: float, ndvi_post: float, floor: float = R_B_NDVI_FLOOR) -> float:
-    """Eq. A.1, clipped to [0, 1].
+    """Supplementary Eq. S17, clipped to [0, 1].
 
     The absolute value in the numerator means a greening response also
     lowers the value.

@@ -1,4 +1,4 @@
-"""Stage 2, Masked Sensor Transformer (Section 3.2.2; Table E.30):
+"""Stage 2, Masked Sensor Transformer (Section 2.4.2; Supplementary Section S1.2, Table S23):
 
 * token assembly::
 
@@ -123,7 +123,11 @@ class Stage2(nn.Module):
             batch_first=True,
             norm_first=True,
         )
-        self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=config.layers)
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=config.layers,
+            enable_nested_tensor=False,
+        )
 
         # Learnable state queries, plus the per-token decode head.
         self.queries = nn.Parameter(torch.randn(config.query_tokens, config.d_model) * 0.02)

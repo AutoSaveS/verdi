@@ -1,4 +1,4 @@
-"""R*_A: relative cross-environment condition (Appendix A.3).
+"""R*_A: relative cross-environment condition (Supplementary Section S4.3).
 
     P_i = 0.4 h_i + 0.4 n_i + 0.2 d_i
 
@@ -26,7 +26,7 @@ REQUIRED_COLUMNS = ("grid_id", "species", "health_grade", "ndvi", "dbh_cm")
 
 
 def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
-    """Map census health classes to [0, 1] using the field mapping (Table A.16).
+    """Map census health classes to [0, 1] using the field mapping (Supplementary Table S7).
 
     Paris has no census health field, so ``R*_A`` is unavailable there and no
     substitute weights are used.
@@ -35,7 +35,7 @@ def harmonise_health(grades: pd.Series, city: str) -> pd.Series:
     if not mapping:
         raise ValueError(
             f"no census health field is harmonised for {city!r}; R*_A is "
-            "unavailable for this city (Appendix A.3)"
+            "unavailable for this city (Supplementary Section S4.3)"
         )
     unknown = set(grades.dropna().unique()) - set(mapping)
     if unknown:

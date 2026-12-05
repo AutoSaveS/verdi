@@ -1,4 +1,4 @@
-"""Checks of the proxy-label formulas against Appendix A.3."""
+"""Checks of the proxy-label formulas against Supplementary Section S4.3."""
 
 import numpy as np
 import pandas as pd
@@ -30,7 +30,7 @@ def _trees(n=600, per_grid=10, seed=0):
     )
 
 
-def test_health_mapping_matches_table_a19():
+def test_health_mapping_matches_table_s7():
     grades = pd.Series(["Good", "Fair", "Poor"])
     assert harmonise_health(grades, "nyc").tolist() == [1.0, 0.6, 0.2]
     assert harmonise_health(pd.Series([">20yr", "10-20yr"]), "melbourne").tolist() == [1.0, 0.6]

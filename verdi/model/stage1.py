@@ -1,4 +1,4 @@
-"""Stage 1, Spatial World Model (Section 3.2.1; Table E.30):
+"""Stage 1, Spatial World Model (Section 2.4.1; Supplementary Section S1.1, Table S23):
 
 * dual encoders ``F_V`` and ``F_E``, ``d -> 128 -> 128`` with LayerNorm and ReLU;
 * bidirectional cross-attention, 2 layers, 4 heads, ``d_model = 128``;

@@ -2,7 +2,7 @@
 
 ![VERDI](assets/banner.png)
 
-![Tests](https://img.shields.io/badge/tests-32%20passing-8CC85A?labelColor=10221C)
+![Tests](https://img.shields.io/badge/tests-36%20passing-8CC85A?labelColor=10221C)
 ![Python](https://img.shields.io/badge/python-3.9%2B-5AAAC8?labelColor=10221C)
 ![PyTorch](https://img.shields.io/badge/backend-PyTorch-8CC85A?labelColor=10221C)
 ![License](https://img.shields.io/badge/license-MIT-5AAAC8?labelColor=10221C)
@@ -25,11 +25,11 @@ metropolitan areas (New York City, Paris, Melbourne) on a 100 m grid.
 
 ## Contents
 
-The label-construction and data-processing code implements Section 3.1 and
-Appendix A of the paper; the Stage 1–3 model code implements Section 3.2 and
-Appendix E. Stage 3 returns the diagnostic prompts. Trained weights, the
-fine-tuned language model and processed city datasets are not included; see
-[Data](#data).
+The label-construction and data-processing code implements Sections 2.2–2.3 and
+Supplementary Section S4 of the paper; the Stage 1–3 model code implements
+Sections 2.4–2.5 and Supplementary Sections S1 and S8. Stage 3 returns the
+diagnostic prompts. Trained weights, the fine-tuned language model and
+processed city datasets are not included; see [Data](#data).
 
 The three labels are operational indicators of selected resilience dimensions;
 they do not measure recovery, persistence, functional stability or

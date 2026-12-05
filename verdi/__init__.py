@@ -1,8 +1,8 @@
 """VERDI: proxy-label construction, data processing and the three-stage model.
 
 ``labels`` and ``data`` implement the operational definitions and processing
-rules of Section 3.1 and Appendix A; ``model`` implements the architecture of
-Section 3.2 and Appendix E.
+rules of Sections 2.2-2.3 and Supplementary Section S4; ``model`` implements
+the architecture of Sections 2.4-2.5 and Supplementary Sections S1 and S8.
 """
 
 __version__ = "0.1.0"

@@ -1,6 +1,6 @@
 """R*_C: relative deviation from a species baseline.
 
-Eq. A.2:
+Supplementary Eq. S18:
 
     R*_C = sigmoid( (NDVI_grid - NDVI~(s)) / sigma_NDVI(s) )
 

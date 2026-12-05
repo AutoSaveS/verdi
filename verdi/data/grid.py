@@ -1,6 +1,6 @@
 """Grid construction and point-to-cell assignment.
 
-Section 3.1: each study domain is covered by a regular grid
+Section 2.2: each study domain is covered by a regular grid
 of Delta x Delta cells (Delta = 100 m by default, ablated over
 {50, 75, 100, 150, 200} m). Cell counts are computed from the bounding box.
 """
