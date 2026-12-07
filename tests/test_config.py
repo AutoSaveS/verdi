@@ -465,13 +465,6 @@ def test_config_error_from_problems_lists_each_problem():
 # --------------------------------------------------------------------------
 
 
-class _StubGrid:
-    """Minimal grid stand-in so the partition checks need no numeric stack."""
-
-    def centres(self):
-        return [(f"{i}_{j}", 0.0, 0.0) for i in range(10) for j in range(10)]
-
-
 def test_partition_validates_its_split_arguments():
     partition = pytest.importorskip("verdi.data.partition")
     with pytest.raises(ConfigError, match="split_fractions"):

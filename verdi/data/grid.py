@@ -61,6 +61,31 @@ def _as_float_array(values: object, *, name: str) -> np.ndarray:
             field=name,
             value=type(values).__name__,
         ) from error
+    if array.dtype.kind == "O":
+        for entry in array.ravel():
+            if (
+                isinstance(entry, (bool, complex, np.bool_, np.complexfloating))
+                or not isinstance(entry, (int, float, np.number))
+            ):
+                raise DataError(
+                    f"{name} must contain numeric values",
+                    field=name,
+                    value=type(entry).__name__,
+                )
+    elif array.dtype.kind not in "iuf":
+        raise DataError(
+            f"{name} must contain numeric values",
+            field=name,
+            value=str(array.dtype),
+        )
+    try:
+        return array.astype(float, copy=False)
+    except (TypeError, ValueError) as error:
+        raise DataError(
+            f"{name} must contain numeric values",
+            field=name,
+            value=str(array.dtype),
+        ) from error
 
 
 @dataclass(frozen=True)
