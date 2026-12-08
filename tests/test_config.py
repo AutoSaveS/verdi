@@ -468,6 +468,10 @@ def test_config_error_from_problems_lists_each_problem():
 def test_partition_validates_its_split_arguments():
     pytest.importorskip("numpy")
     partition = pytest.importorskip("verdi.data.partition")
+    grid_module = pytest.importorskip("verdi.data.grid")
+    grid = grid_module.grid_from_extent((1.0, 1.0), delta_m=100.0)
+    with pytest.raises(DataError, match="Grid"):
+        partition.assign_blocks(object(), fractions=(0.7, 0.15, 0.15))
     with pytest.raises(ConfigError, match="split_fractions"):
         partition.assign_blocks(_StubGrid(), fractions=(0.5, 0.5, 0.5))
     with pytest.raises(ConfigError, match="seed"):
