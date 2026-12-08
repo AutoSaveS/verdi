@@ -466,6 +466,7 @@ def test_config_error_from_problems_lists_each_problem():
 
 
 def test_partition_validates_its_split_arguments():
+    pytest.importorskip("numpy")
     partition = pytest.importorskip("verdi.data.partition")
     with pytest.raises(ConfigError, match="split_fractions"):
         partition.assign_blocks(_StubGrid(), fractions=(0.5, 0.5, 0.5))
