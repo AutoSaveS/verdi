@@ -473,7 +473,7 @@ def test_partition_validates_its_split_arguments():
     with pytest.raises(DataError, match="Grid"):
         partition.assign_blocks(object(), fractions=(0.7, 0.15, 0.15))
     with pytest.raises(ConfigError, match="split_fractions"):
-        partition.assign_blocks(_StubGrid(), fractions=(0.5, 0.5, 0.5))
+        partition.assign_blocks(grid, fractions=(0.5, 0.5, 0.5))
     with pytest.raises(ConfigError, match="seed"):
         partition.assign_blocks(_StubGrid(), seed=-1)
     with pytest.raises(ConfigError, match="block_cells"):
