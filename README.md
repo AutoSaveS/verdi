@@ -301,10 +301,14 @@ Every error carries structured attributes, so a failure points at the fix:
 | `ScriptError` | `scripts/*` | — | Bad `--out` suffix, a directory or non-regular file instead of a file, a file where the output parent directory should be, an existing output (or fallback CSV) without `--force`, or `--figure` without `matplotlib`. Printed as `error: …` with exit status 1. |
 | `SystemExit(2)` | `argparse` | — | Malformed command line: unknown option, non-integer `--cells`, or `--fractions` that do not sum to 1. |
 
-All of `ConfigError`, `DataError`, `LabelError` and `ModelError` derive from
-`VerdiError` (and the last two also from `ValueError`), so one `except
-VerdiError` catches any rejected input. `from_problems` on each class
-aggregates a multi-issue validation pass into a single error.
+All of `ConfigError`, `DataError`, `LabelError`, `ModelError` and `MetricError`
+derive from `VerdiError` (and `LabelError`, `ModelError` and `MetricError` also
+from `ValueError`), so one `except VerdiError` catches any rejected input. Each
+class has a stable `code` (`VERDI_CONFIG_ERROR`, `VERDI_DATA_ERROR`,
+`VERDI_LABEL_ERROR`, `VERDI_MODEL_ERROR`, `VERDI_METRIC_ERROR`) mapped back by
+`ERROR_CODES`; `from_problems` on each class aggregates a multi-issue validation
+pass into a single error, and `to_dict()` returns a JSON-friendly record for
+logs and scripts.
 
 ## Testing
 
