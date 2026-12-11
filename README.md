@@ -319,6 +319,13 @@ python -m pytest tests/ -m "not model"     # exclude the marked PyTorch-only smo
 python -m pytest tests/ -q --tb=short      # compact report
 ```
 
+`pytest.ini` sets `testpaths = tests` and registers the `model` and
+`integration` markers, so the commands above run without unknown-marker
+warnings. `tests/test_model.py` and `tests/test_metrics.py` call
+`pytest.importorskip("torch")` at import and skip cleanly when PyTorch or a
+scientific dependency is unavailable; `-m "not model"` additionally deselects
+the PyTorch-only end-to-end smoke test in `tests/test_pipeline.py`.
+
 | Module | Covers |
 |---|---|
 | `tests/test_config.py` | Defaults, immutability, split ratios, seeds, paths, every model/training/metric section, aggregated errors, loading helpers, error hierarchy (stdlib only) |
