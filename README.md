@@ -247,11 +247,14 @@ except ConfigError as exc:
 `Config.from_mapping` reads JSON-style nested mappings (lists become tuples,
 unknown keys are rejected), `Config.replace` returns a validated copy, and
 `load_config(path, **overrides)` merges per-section keyword overrides onto a
-JSON file. `verdi/__init__.py` re-exports `Config`, the section configs,
-`CONFIG`, `load_config`, `validate_config`, `CITIES`, `VerdiError`,
-`ConfigError` and `ModelError`; all package errors derive from `VerdiError`, so
-callers can catch one base class. The settings a run used are recorded by
-`Config.to_dict()` and summarised in [CHANGELOG.md](CHANGELOG.md).
+JSON file. `verdi/__init__.py` re-exports `Config`, the section configs
+(`Stage1Config`, `Stage2Config`, `Stage3Config`, `TrainingConfig`,
+`MetricsConfig`), `CONFIG`, `CONFIG_SCHEMA`, `SECTION_SCHEMAS`, `FieldSpec`,
+`describe_config`, `load_config`, `validate_config`, `CITIES`, every error type
+(`VerdiError`, `ConfigError`, `DataError`, `LabelError`, `ModelError`,
+`MetricError`), `ERROR_CODES` and `__version__`; all package errors derive from
+`VerdiError`, so callers can catch one base class. The settings a run used are
+recorded by `Config.to_dict()` and summarised in [CHANGELOG.md](CHANGELOG.md).
 
 ## Model stages and loss contracts
 
