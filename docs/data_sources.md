@@ -131,6 +131,17 @@ Health grades are harmonised later by `verdi.labels.harmonise_health`, using
 Melbourne `>20yr` = 1.0 and `10-20yr` = 0.6. Paris has no health field, so
 `R*_A` is unavailable there. See [labels.md](labels.md).
 
+## Validation and error reporting
+
+`harmonise` and the schema helpers validate before reading or writing data and
+raise `verdi.errors.DataError` (code `VERDI_DATA_ERROR`) naming the offending
+`field` and `value`; `problems` lists every issue found in one pass and
+`to_dict()` returns a JSON-friendly record. Raw provider downloads belong under
+`data/raw/` (or `data/<city>/raw/`) and are ignored by Git, as are the
+`data/example_<city>.csv` tables written by default script runs. When a script
+fails validation it prints `error: ...` and exits with status `1`; malformed
+command lines exit with `argparse`'s status `2`.
+
 ## Licensing
 
 Each provider's terms apply. Sentinel-2 and Landsat imagery are open
