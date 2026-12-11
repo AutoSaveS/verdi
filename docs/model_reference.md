@@ -39,6 +39,8 @@ live on the same device as the tensor they index.
 
 `ModelError.from_problems(problems, header=..., stage=...)` aggregates a
 multi-issue validation pass into one error, like `ConfigError` and `DataError`.
+Every failure carries the stable code `VERDI_MODEL_ERROR`, and `to_dict()`
+returns a JSON-friendly record with the stage, field, value and problem list.
 
 ## Stage 1 - Spatial World Model
 
