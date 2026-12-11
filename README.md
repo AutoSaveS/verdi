@@ -110,7 +110,9 @@ The scripts find the package from the repository root, so they run from any
 directory without `pip install -e .`. `build_labels.py` simulates the city, so
 its output exercises the plumbing and the label formulas; replace the synthetic
 inputs with the provider data listed in
-[docs/data_sources.md](docs/data_sources.md) to build the real tables.
+[docs/data_sources.md](docs/data_sources.md) to build the real tables. Default
+script outputs (`data/example_<city>.csv`) and downloads under `data/raw/` are
+ignored by Git.
 
 ## Command-line scripts
 
