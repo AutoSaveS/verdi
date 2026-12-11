@@ -89,6 +89,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `pytest.ini` registering the `model` and `integration` markers and setting
+  `testpaths = tests`, so the documented `python -m pytest tests/` command runs
+  without unknown-marker warnings.
+- Optional `matplotlib>=3.7` dependency noted in `requirements.txt` for
+  `scripts/label_overlap.py --figure`, alongside the existing optional
+  `pyarrow` comment and the Python 3.9+ note.
+
 - `ModelError` in `verdi/errors.py`: the error raised by `verdi.model` when a
   stage input, handoff tensor or loss violates its contract. It records the
   `stage`, `field` and observed `value`, derives from `ValueError` so existing
