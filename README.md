@@ -315,7 +315,7 @@ logs and scripts.
 ```bash
 python -m pytest tests/                    # the whole suite
 python -m pytest tests/test_config.py      # one module
-python -m pytest tests/ -m "not model"     # skip the PyTorch-dependent checks
+python -m pytest tests/ -m "not model"     # exclude the marked PyTorch-only smoke test
 python -m pytest tests/ -q --tb=short      # compact report
 ```
 
