@@ -199,4 +199,18 @@ is listed in `finite=`).
 
 `scripts/_common.py` wraps `write_table` in an atomic write (temporary file
 next to the destination, renamed into place only on success), so an
-interrupted script never leaves a partial table behind.
+interrupted script never leaves a partial table behind. `write_frame` honours
+the target suffix (`.csv` comma-separated, `.tsv` tab-separated), validates the
+frame against the schema before writing and requires `--force` to replace an
+existing file or a CSV created by a Parquet fallback. `read_table`
+canonicalises column names and rejects unsupported extensions; missing files,
+unreadable inputs and a missing `pyarrow` are reported as `DataError`.
+
+## Error reporting
+
+Every guard above raises `verdi.errors.DataError`, which derives from
+`VerdiError` and records the offending `field`, the rejected `value` and every
+`problem` found in one validation pass (code `VERDI_DATA_ERROR`).
+`DataError.from_problems` aggregates a multi-issue report, `to_dict()` returns
+a JSON-friendly record and the command-line scripts print the failure as
+`error: ...` with exit status `1`.
