@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documented the release workflow across the README and `docs/`:
+  - The README error table now includes `MetricError` (`metric`, `field`,
+    `value`, `partial`, `problems`), the stable error codes and `to_dict()`;
+    the configuration section lists every symbol re-exported from
+    `verdi/__init__.py`.
+  - The README testing section documents `pytest.ini`, the `model` /
+    `integration` markers, the `pytest.importorskip("torch")` behaviour and
+    `tests/test_data_boundaries.py`.
+  - `docs/processing.md`, `docs/labels.md`, `docs/model_reference.md` and
+    `docs/data_sources.md` describe validation/error attributes, CLI exit
+    behaviour and ignored `data/example_*` outputs consistently.
+  - `.gitignore` now covers generated `data/example_*` tables, coverage and
+    tool caches, and editor directories; stale `.pytest_cache` and
+    `__pycache__` directories were removed from the working tree.
+
 - Hardened the command-line scripts (`scripts/_common.py`, `build_labels.py`,
   `label_overlap.py`, `make_partition.py`):
   - `resolve_output` now refuses paths that exist as non-regular files, broken
