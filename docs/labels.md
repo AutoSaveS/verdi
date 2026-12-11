@@ -171,6 +171,14 @@ Determinism and alignment rules:
   shape `(0, len(columns))` for an empty frame.
 * An empty frame yields an empty float series on the same index, never a crash.
 
+## Error reporting
+
+Every contract violation raises `LabelError` (code `VERDI_LABEL_ERROR`), which
+derives from `VerdiError` and `ValueError` and records the offending `label`,
+the rejected `value` and every `problem` from one validation pass.
+`LabelError.from_problems` aggregates a pass and `to_dict()` returns a
+JSON-friendly record for logs and guards.
+
 ## What the labels do not measure
 
 Recovery capacity, persistence, functional stability and post-disturbance
