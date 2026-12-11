@@ -477,7 +477,7 @@ def test_partition_validates_its_split_arguments():
     with pytest.raises(ConfigError, match="seed"):
         partition.assign_blocks(grid, seed=-1)
     with pytest.raises(ConfigError, match="block_cells"):
-        partition.superblock_index(_StubGrid(), block_cells=0)
+        partition.superblock_index(grid, block_cells=0)
 
 
 # --------------------------------------------------------------------------
