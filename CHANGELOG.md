@@ -265,3 +265,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside `(0, 1)`, `cross_city_holdout` restricts the hold-out share to
   `(0, 0.5]`, and `superblock_index` requires a positive block size. Bad calls
   now raise `ConfigError` instead of producing a silently wrong split.
+
+### Fixed
+
+- `verdi/data/grid.py` `_as_float_array` now rejects numeric strings and
+  non-numeric object entries (for example `index_of(["10.0"], [10.0])`), as
+  documented in `docs/processing.md`, instead of letting NumPy coerce them to
+  floats; `tests/test_data_boundaries.py` covers the grid coordinate guards.
+- `tests/test_config.py::test_partition_validates_its_split_arguments` now
+  builds a real `Grid` instead of the stale `_StubGrid` stand-in (which the
+  partition guards reject with `DataError`) and asserts the non-`Grid`
+  rejection explicitly, so the documented pytest workflow passes.
