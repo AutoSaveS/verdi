@@ -80,7 +80,7 @@ pip install -r requirements.txt
 
 | Dependency | Used by | Notes |
 |---|---|---|
-| `numpy`, `pandas`, `scipy` | data layer, labels, metrics | required |
+| `numpy`, `pandas`, `scipy` | data layer, labels, metrics, Stage 3 mixture | required; SciPy backs the Spearman correlation and Gaussian mixture density |
 | `scikit-learn` | Stage 3 typology clustering | required |
 | `torch` | `verdi.model`, `verdi.eval.metrics` | required; tests that need it skip when absent |
 | `pytest` | test suite | required |
