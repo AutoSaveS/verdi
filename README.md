@@ -66,6 +66,7 @@ flowchart LR
 | `docs/` | Label definitions, data sources, processing rules, model reference |
 | `tests/` | Synthetic-data checks of the formulas, the split and the model shapes |
 | `conftest.py` | Shared deterministic fixtures (grids, censuses, tables, script runner) |
+| `pytest.ini` | pytest discovery root and the registered `model` / `integration` markers |
 
 ## Installation
 
