@@ -328,7 +328,7 @@ the PyTorch-only end-to-end smoke test in `tests/test_pipeline.py`.
 
 | Module | Covers |
 |---|---|
-| `tests/test_config.py` | Defaults, immutability, split ratios, seeds, paths, every model/training/metric section, aggregated errors, loading helpers, error hierarchy (stdlib only) |
+| `tests/test_config.py` | Defaults, immutability, split ratios, seeds, paths, every model/training/metric section, aggregated errors, loading helpers, partition argument guards on a real grid, error hierarchy (stdlib only) |
 | `tests/test_data.py` | Grid guards, schema normalisation/validation/coercion, CSV round-trip, z-score parameter guards, partition overlap detection, census harmonisation errors |
 | `tests/test_labels.py` | `R*_A`, `R*_B`, `R*_C` formulas, thresholds and the `LabelError` contract |
 | `tests/test_model.py` | Stage shape/batch/NaN contracts, mask dimensions, pair indices, typology weights, loss-weight and finite-loss guards (needs `torch`) |
