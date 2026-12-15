@@ -332,10 +332,10 @@ the PyTorch-only end-to-end smoke test in `tests/test_pipeline.py`.
 | `tests/test_data.py` | Grid guards, schema normalisation/validation/coercion, CSV round-trip, z-score parameter guards, partition overlap detection, census harmonisation errors |
 | `tests/test_data_boundaries.py` | Additional regression coverage for grid, schema, census, standardisation and partition boundaries |
 | `tests/test_labels.py` | `R*_A`, `R*_B`, `R*_C` formulas, thresholds and the `LabelError` contract |
-| `tests/test_model.py` | Stage shape/batch/NaN contracts, mask dimensions, pair indices, typology weights, loss-weight and finite-loss guards (needs `torch`) |
-| `tests/test_metrics.py` | Degenerate-target semantics, bootstrap and calibration guards, cross-modal thresholds, DCI and alignment indicators (needs `torch`) |
-| `tests/test_scripts.py` | Argument validation, determinism, exit codes, output formats and atomic writes for the three scripts |
-| `tests/test_pipeline.py` | End-to-end smoke tests across config, data, labels, model and metrics |
+| `tests/test_model.py` | Stage shape/batch/NaN contracts, mask dimensions, pair indices, typology weights, loss-weight and finite-loss guards (needs `torch`; skips when absent) |
+| `tests/test_metrics.py` | Degenerate-target semantics, bootstrap and calibration guards, cross-modal thresholds, DCI and alignment indicators (needs `torch`; skips when absent) |
+| `tests/test_scripts.py` | Argument validation, determinism, exit codes, output formats, schema preflight and atomic writes for the three scripts |
+| `tests/test_pipeline.py` | End-to-end smoke tests across config, data, labels, model and metrics (`integration`; one also marked `model`) |
 
 Fixtures come from `conftest.py`: a shared seed (`0`) for every random input, a
 locally seeded `rng`, synthetic `tree_census`, `summer_tmax`, `label_table`,
