@@ -342,8 +342,10 @@ locally seeded `rng`, synthetic `tree_census`, `summer_tmax`, `label_table`,
 `schema_table`, `tiny_grid` and `study_grid` objects, a `script_runner` that
 runs each script in a fresh hash-seeded interpreter, and `torch_module` /
 `seeded_torch` fixtures that **skip** rather than fail when PyTorch is not
-installed. Tests that need PyTorch are marked `model`; end-to-end smoke tests
-are marked `integration`.
+installed. Tests that need PyTorch skip through `pytest.importorskip("torch")`
+(either at module import or inside the test); the registered `model` and
+`integration` markers in `pytest.ini` identify the PyTorch-only end-to-end
+smoke test and the pipeline smoke tests.
 
 ## Data
 
